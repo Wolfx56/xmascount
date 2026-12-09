@@ -1,13 +1,13 @@
-## Résumé
+## Summary
 
-Décrivez le problème et la solution, avec les tests ajoutés.
+Describe the problem and the solution, along with the tests added.
 
-## Vérifications
+## Checklist
 
-- [ ] `make test` passe
-- [ ] `make build` passe
-- [ ] Les nouveaux cas métier sont couverts par des tests
-- [ ] `README.md`, `doc/specification.md` et `DECISIONS.md` sont à jour si le comportement change
-- [ ] Aucun secret, token ou donnée personnelle dans le diff
-- [ ] Migration additive `000N_*.sql` si le schéma change (aucune migration existante modifiée)
-- [ ] Rendu vérifié en mobile (375 px) et en mode sombre
+- [ ] `make test` passes
+- [ ] `make build` passes
+- [ ] New business cases are covered by tests
+- [ ] `README.md`, `doc/specification.md` and `DECISIONS.md` are up to date if behavior changes
+- [ ] No secret, token or personal data in the diff
+- [ ] Additive migration `000N_*.sql` if the schema changes (no existing migration modified)
+- [ ] Rendering checked on mobile (375 px) and in dark mode

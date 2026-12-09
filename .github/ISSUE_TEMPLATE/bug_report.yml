@@ -1,31 +1,31 @@
-name: Signaler un bug
-description: Signaler un comportement inattendu de l'application
+name: Report a bug
+description: Report unexpected application behavior
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Merci de ne pas inclure de données réelles (noms, montants, captures de
-        la base). Pour une faille de sécurité, n'ouvrez pas d'issue publique :
-        utilisez le [signalement privé](../security/advisories/new).
+        Please do not include real data (names, amounts, database
+        screenshots). For a security vulnerability, do not open a public
+        issue: use the [private advisory](../security/advisories/new).
 
   - type: textarea
     id: description
     attributes:
       label: Description
-      description: Que s'est-il passé, et qu'attendiez-vous ?
+      description: What happened, and what did you expect?
     validations:
       required: true
 
   - type: textarea
     id: steps
     attributes:
-      label: Étapes de reproduction
+      label: Reproduction steps
       placeholder: |
-        1. Aller sur ...
-        2. Cliquer sur ...
-        3. Observer ...
+        1. Go to ...
+        2. Click on ...
+        3. Observe ...
     validations:
       required: true
 
@@ -33,16 +33,16 @@ body:
     id: version
     attributes:
       label: Version
-      description: Sortie de `git describe --tags`, tag de l'image Docker ou commit.
+      description: Output of `git describe --tags`, Docker image tag or commit.
     validations:
       required: true
 
   - type: dropdown
     id: auth
     attributes:
-      label: Mode d'authentification
+      label: Authentication mode
       options:
-        - none (développement)
+        - none (development)
         - oidc (Keycloak)
     validations:
       required: true
@@ -50,11 +50,11 @@ body:
   - type: input
     id: environment
     attributes:
-      label: Environnement
-      description: OS, navigateur, exécution (binaire, Docker, `make dev`).
+      label: Environment
+      description: OS, browser, runtime (binary, Docker, `make dev`).
 
   - type: textarea
     id: logs
     attributes:
-      label: Logs ou captures
-      description: Sans secret, token ni donnée personnelle.
+      label: Logs or screenshots
+      description: No secret, token or personal data.

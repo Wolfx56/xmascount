@@ -1,20 +1,20 @@
-# Composants tiers
+# Third-Party Components
 
-Xmascount intègre des composants tiers. Ce fichier récapitule les licences des
-éléments distribués avec le binaire (front embarqué, polices, bibliothèques).
-Les textes intégraux des dépendances transitives sont disponibles dans les
-caches de modules Go et dans `web/node_modules` après installation.
+Xmascount bundles third-party components. This file summarizes the licenses
+of the elements distributed with the binary (embedded front end, fonts,
+libraries). Full texts of transitive dependencies are available in the Go
+module cache and in `web/node_modules` after installation.
 
-## Polices (SIL Open Font License 1.1)
+## Fonts (SIL Open Font License 1.1)
 
-Les polices suivantes sont embarquées dans le front construit :
+The following fonts are embedded in the built front end:
 
-| Police | Copyright |
+| Font | Copyright |
 |---|---|
 | Inter | Copyright 2016 The Inter Project Authors (<https://github.com/rsms/inter>) |
 | Cormorant Garamond | Copyright 2015 The Cormorant Project Authors (<https://github.com/CatharsisFonts/Cormorant>) |
 
-Elles sont distribuées sous SIL Open Font License 1.1, dont le texte suit.
+They are distributed under the SIL Open Font License 1.1, whose text follows.
 
 ### SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 
@@ -101,25 +101,25 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
-## Bibliothèques Go (dépendances directes)
+## Go Libraries (direct dependencies)
 
-| Composant | Licence |
+| Component | License |
 |---|---|
 | `github.com/gin-gonic/gin` | MIT |
 | `github.com/coreos/go-oidc/v3` | Apache-2.0 |
 | `golang.org/x/oauth2` | BSD-3-Clause |
 | `modernc.org/sqlite` | BSD-3-Clause |
 
-## Bibliothèques front (dépendances directes)
+## Front-end Libraries (direct dependencies)
 
-| Composant | Licence |
+| Component | License |
 |---|---|
 | Vue, Vue Router, Pinia, VueUse | MIT |
 | Tailwind CSS, `tailwind-merge`, `tw-animate-css` | MIT |
 | Reka UI, shadcn-vue, vue-sonner, clsx | MIT |
 | `@lucide/vue` | ISC |
 | `class-variance-authority` | Apache-2.0 |
-| `@fontsource/inter`, `@fontsource/cormorant-garamond` | MIT (emballage) + OFL-1.1 (polices) |
+| `@fontsource/inter`, `@fontsource/cormorant-garamond` | MIT (wrapper) + OFL-1.1 (fonts) |
 
-Les dépendances transitives conservent leurs licences d'origine ; elles sont
-énumérées dans `go.sum` et `web/pnpm-lock.yaml`.
+Transitive dependencies keep their original licenses; they are listed in
+`go.sum` and `web/pnpm-lock.yaml`.

@@ -1,6 +1,6 @@
 {
   "name": "xmascount-web",
-  "description": "Xmascount — gestion des cadeaux et des repas de Noël en famille",
+  "description": "Xmascount — gift and Christmas meal management for the family",
   "private": true,
   "version": "1.0.0",
   "license": "MIT",

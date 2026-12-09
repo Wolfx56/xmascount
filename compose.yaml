@@ -24,8 +24,8 @@ services:
       XMAS_DB: "/data/xmascount.db"
       XMAS_BASE_URL: "http://localhost:8080"
       XMAS_AUTH_MODE: "oidc"
-      # Depuis le conteneur, Keycloak est joignable via l'hôte. Adaptez cette
-      # URL si vous utilisez un nom de domaine public.
+      # From the container, Keycloak is reachable via the host. Adjust this
+      # URL if you use a public domain name.
       XMAS_OIDC_ISSUER: "http://host.docker.internal:8081/realms/XMASCOUNT"
       XMAS_OIDC_CLIENT_ID: "xmascount-web"
       XMAS_OIDC_CLIENT_SECRET: "dev-xmascount-secret"

@@ -1,285 +1,281 @@
-# Spécification — Xmascount
+# Specification — Xmascount
 
-> Source de vérité du projet. Toute déviation doit être documentée dans
-> `DECISIONS.md`. Dernière mise à jour : décembre 2026.
+> Project source of truth. Any deviation must be documented in
+> `DECISIONS.md`. Last updated: December 2026.
 
-## 1. Contexte et objectif
+## 1. Context and goal
 
-Xmascount est une application web familiale auto-hébergée qui remplace un
-tableur ou un tricount généraliste pour organiser un Noël :
+Xmascount is a self-hosted family web app that replaces a spreadsheet or a
+general-purpose expense-sharing app for organizing a Christmas:
 
-- lister les **cadeaux**, leur prix, leur payeur, leur destinataire et les
-  personnes qui participent au financement ;
-- enregistrer les **frais annexes** (décoration, transport, boissons…) ;
-- calculer un **récapitulatif** fiable : qui a payé quoi, qui doit combien et à
-  qui rembourser ;
-- planifier les **repas** : qui prépare quoi, par jour et par repas ;
-- administrer les **membres de la famille**.
+- list **gifts**, their price, payer, recipient and the people participating
+  in the financing;
+- record **extra expenses** (decoration, transport, drinks…);
+- compute a reliable **summary**: who paid what, who owes how much and whom to
+  reimburse;
+- plan **meals**: who prepares what, per day and per meal;
+- manage the **family members**.
 
-L'application est conçue pour une seule famille, sur une seule instance, à
-l'échelle de quelques dizaines de personnes et de quelques centaines de
-dépenses par Noël.
+The app is designed for a single family, on a single instance, at the scale of
+a few dozen people and a few hundred expenses per Christmas.
 
-## 2. Objectifs et non-objectifs
+## 2. Goals and non-goals
 
-### Objectifs
+### Goals
 
-- Saisie rapide sur mobile pendant les courses ou en cuisine.
-- Calculs monétaires exacts, sans erreur d'arrondi.
-- Interface en français, aux couleurs de Noël (rouge, doré, vert sapin).
-- Authentification déléguée à Keycloak, sans token exposé au navigateur.
-- Déploiement simple : un binaire Go, un fichier SQLite, une image Docker.
-- Données privées, aucun service tiers, aucune télémétrie.
+- Fast input on mobile while shopping or in the kitchen.
+- Exact monetary calculations, with no rounding errors.
+- French interface, in Christmas colors (red, gold, fir green).
+- Authentication delegated to Keycloak, with no token exposed to the browser.
+- Simple deployment: one Go binary, one SQLite file, one Docker image.
+- Private data, no third-party service, no telemetry.
 
-### Non-objectifs v1
+### v1 non-goals
 
-- Multi-années / historique de plusieurs Noëls (voir §16).
-- Comptabilité multi-devises : tout est en euros.
-- Gestion de plusieurs familles ou multi-tenant.
-- Application mobile native.
-- Notifications push ou e-mail.
-- Import/export comptable.
+- Multi-year / history of several Christmases (see §16).
+- Multi-currency accounting: everything is in euros.
+- Managing several families or multi-tenancy.
+- Native mobile app.
+- Push or email notifications.
+- Accounting import/export.
 
-## 3. Rôles et permissions
+## 3. Roles and permissions
 
-| Rôle | Attribution | Droits |
+| Role | Assignment | Rights |
 |---|---|---|
-| `member` | membre rattaché à un compte Keycloak | lire tout le contenu partagé, créer/modifier/supprimer cadeaux, frais et repas |
-| `admin` | rôle applicatif ou rôle realm `xmascount-admin` | tout ce qui précède + CRUD des membres, promotion/rétrogradation, archivage |
+| `member` | member linked to a Keycloak account | read all shared content, create/edit/delete gifts, extra expenses and meals |
+| `admin` | application role or realm role `xmascount-admin` | everything above + member CRUD, promotion/demotion, archiving |
 
-- Le **premier membre créé** devient automatiquement administrateur.
-- Un rôle Keycloak `xmascount-admin` **promeut** un membre, mais ne le
-  rétrograde jamais automatiquement (évite un verrouillage par mauvaise
-  configuration du realm).
-- Un administrateur peut changer le rôle d'un membre dans l'onglet Famille.
-- Il doit toujours rester **au moins un administrateur actif**.
-- Un membre archivé ne peut plus se connecter. Son historique financier reste
-  conservé et visible dans le récapitulatif.
+- The **first member created** automatically becomes administrator.
+- A Keycloak `xmascount-admin` role **promotes** a member, but never
+  automatically demotes them (this avoids a lockout caused by a bad realm
+  configuration).
+- An administrator can change a member's role in the Family tab.
+- There must always remain **at least one active administrator**.
+- An archived member can no longer log in. Their financial history remains
+  preserved and visible in the summary.
 
-## 4. Vocabulaire
+## 4. Vocabulary
 
-- **Membre** : personne de la famille, avec un nom, une couleur et un compte
-  Keycloak facultatif.
-- **Dépense** : mouvement financier de type `gift` (cadeau) ou `extra` (frais
-  annexe). Elle possède un montant, un payeur et des parts par participant.
-- **Payeur** : membre qui a avancé l'argent.
-- **Part** : somme due par un participant pour une dépense.
-- **Solde** : `payé − dû`. Positif = créancier, négatif = débiteur.
-- **Règlement** : virement proposé entre un débiteur et un créancier.
+- **Member**: person in the family, with a name, a color and an optional
+  Keycloak account.
+- **Expense**: financial movement of type `gift` or `extra` (extra expense). It
+  has an amount, a payer and shares per participant.
+- **Payer**: member who advanced the money.
+- **Share**: amount owed by a participant for an expense.
+- **Balance**: `paid − owed`. Positive = creditor, negative = debtor.
+- **Settlement**: proposed transfer between a debtor and a creditor.
 
-## 5. Règles métier
+## 5. Business rules
 
-### 5.1 Montants
+### 5.1 Amounts
 
-- Tous les montants sont stockés et calculés en **centimes entiers**
-  (`INTEGER` SQLite, `int64` Go). Aucun `float` dans le domaine.
-- L'API expose `amountCents`, `shareCents`, `paidCents`, `owedCents`,
+- All amounts are stored and computed in **integer cents**
+  (`INTEGER` in SQLite, `int64` in Go). No `float` in the domain.
+- The API exposes `amountCents`, `shareCents`, `paidCents`, `owedCents`,
   `balanceCents`.
-- L'affichage utilise `Intl.NumberFormat('fr-FR', { currency: 'EUR' })`.
+- Display uses `Intl.NumberFormat('fr-FR', { currency: 'EUR' })`.
 
-### 5.2 Répartition d'une dépense
+### 5.2 Splitting an expense
 
-Le client choisit :
+The client chooses:
 
-- `split.mode = "equal"` avec la liste des participants : le serveur calcule
-  les parts égales ; le reste de la division est distribué **1 centime par
-  participant**, en commençant par le payeur s'il participe, puis par ordre
-  croissant d'identifiant ;
-- `split.mode = "custom"` avec une part explicite par participant.
+- `split.mode = "equal"` with the participant list: the server computes equal
+  shares; the remainder of the division is distributed **1 cent per
+  participant**, starting with the payer if they participate, then in
+  ascending identifier order;
+- `split.mode = "custom"` with an explicit share per participant.
 
-Invariant : la somme des parts est **exactement égale** au montant de la
-dépense. Le serveur refuse toute autre valeur (`400`).
+Invariant: the sum of shares is **exactly equal** to the expense amount. The
+server rejects any other value (`400`).
 
-Une dépense est avancée par un payeur ou, pour un compte commun, par deux
-payeurs. Dans ce dernier cas, le montant payé est automatiquement réparti à
-50/50 entre eux, indépendamment des participants qui supportent le coût. Si le
-montant contient un centime impair, celui-ci est attribué au membre ayant le
-plus petit identifiant. La somme des contributions payées reste exactement
-égale au montant de la dépense.
+An expense is advanced by one payer or, for a shared account, by two payers.
+In the latter case, the paid amount is automatically split 50/50 between them,
+independently of the participants bearing the cost. If the amount contains an
+odd cent, it is assigned to the member with the smallest identifier. The sum
+of paid contributions remains exactly equal to the expense amount.
 
-### 5.3 Récapitulatif
+### 5.3 Summary
 
-Pour chaque membre :
+For each member:
 
 ```
-payé  = Σ contributions avancées par le membre
-dû    = Σ parts des dépenses auxquelles il participe
-solde = payé − dû
+paid    = Σ contributions advanced by the member
+owed    = Σ shares of the expenses they participate in
+balance = paid − owed
 ```
 
-Invariant global : `Σ soldes = 0`.
+Global invariant: `Σ balances = 0`.
 
-Les règlements sont calculés par une heuristique gloutonne : le plus gros
-débiteur paie le plus gros créancier, jusqu'à extinction. Elle produit au plus
-`n − 1` virements, reste déterministe (départage par identifiant) et est
-suffisamment simple à expliquer à la famille. Elle n'est pas garantie
-mathématiquement minimale au sens absolu.
+Settlements are computed with a greedy heuristic: the largest debtor pays the
+largest creditor until exhaustion. It produces at most `n − 1` transfers,
+remains deterministic (tie-break by identifier) and is simple enough to explain
+to the family. It is not guaranteed to be mathematically minimal in the
+absolute sense.
 
-Le récapitulatif explicite le calcul individuel (`payé − part attribuée =
-solde`) et présente les virements dans l'ordre des étapes gloutonnes. Chaque
-étape associe le débiteur au solde le plus négatif au créancier au solde le plus
-positif ; on poursuit quand l'un des deux est soldé.
+The summary makes the individual calculation explicit (`paid − assigned share
+= balance`) and presents transfers in greedy step order. Each step matches the
+debtor with the most negative balance to the creditor with the most positive
+balance; you continue when one of the two is settled.
 
-### 5.4 Suppression et archivage
+### 5.4 Deletion and archiving
 
-- Un membre référencé par une dépense ne peut pas être supprimé : il est
-  **archivé** (`active = 0`).
-- L'archivage est réversible.
-- Impossible d'archiver ou de rétrograder le dernier administrateur actif
+- A member referenced by an expense cannot be deleted: they are **archived**
+  (`active = 0`).
+- Archiving is reversible.
+- It is impossible to archive or demote the last active administrator
   (`409`).
-- Le dernier administrateur ne peut pas s'auto-archiver.
+- The last administrator cannot archive themselves.
 
-### 5.5 Mono-année
+### 5.5 Single-year
 
-La v1 gère **un seul Noël à la fois**. Aucune table ni colonne `year`/`season`
-n'existe. Un futur lot ajoutera une table `seasons` et des clés étrangères,
-avec migration des données existantes vers une saison initiale.
+v1 handles **one Christmas at a time**. No `year`/`season` table or column
+exists. A future batch will add a `seasons` table and foreign keys, with
+migration of existing data to an initial season.
 
-## 6. Fonctionnalités par onglet
+## 6. Features by tab
 
-### 6.1 Cadeaux `/cadeaux`
+### 6.1 Gifts `/cadeaux`
 
-- Liste des cadeaux : titre, un ou plusieurs destinataires, prix, un ou deux
-  payeurs et participants.
-- Confidentialité : un cadeau peut être masqué à certains membres. Le cadeau,
-  son prix et son détail disparaissent alors pour eux.
-- Tout destinataire membre est automatiquement masqué du cadeau (cadeau
-  surprise). D'autres membres peuvent également être masqués. Les payeurs, les
-  participants et l'utilisateur qui édite voient toujours le cadeau.
-- Aucun bypass administrateur : un admin masqué ne voit pas le cadeau.
-- Création/édition : titre, description, lien, prix, un ou deux payeurs, un ou
-  plusieurs destinataires membres (ou un destinataire en texte libre),
-  participants, répartition égale ou personnalisée, liste des personnes
-  masquées.
-- Aperçu live de la part de chaque participant avant validation.
-- Suppression avec confirmation.
-- Total des cadeaux et part moyenne.
-- Tri de la liste par destinataire (par défaut, ordre alphabétique français) ou
-  par payeur.
-- Recherche dans la liste par titre, notes, lien, destinataire ou payeur,
-  insensible aux accents et à la casse. Un sélecteur optionnel restreint la
-  recherche à **Tout** (défaut), **Titre**, **Destinataire** ou **Payeur**.
-- Les sélecteurs de membres (payeur, destinataire, participants, personnes
-  masquées) sont recherchables par prénom.
+- Gift list: title, one or more recipients, price, one or two payers and
+  participants.
+- Privacy: a gift can be hidden from some members. The gift, its price and its
+  detail then disappear for them.
+- Every member recipient is automatically hidden from the gift (surprise
+  gift). Other members can also be hidden. Payers, participants and the
+  editing user always see the gift.
+- No administrator bypass: a hidden admin does not see the gift.
+- Creation/edit: title, description, link, price, one or two payers, one or
+  more member recipients (or a free-text recipient), participants, equal or
+  custom split, list of hidden people.
+- Live preview of each participant's share before validation.
+- Deletion with confirmation.
+- Total gifts and average share.
+- List sorting by recipient (default, French alphabetical order) or by payer.
+- Search in the list by title, notes, link, recipient or payer, insensitive
+  to accents and case. An optional selector restricts search to **Tout**
+  (All, default), **Titre** (Title), **Destinataire** (Recipient) or
+  **Payeur** (Payer).
+- Member pickers (payer, recipient, participants, hidden people) are
+  searchable by first name.
 
-**Critères d'acceptation**
+**Acceptance criteria**
 
-- La somme des parts affichée est toujours égale au prix.
-- Un cadeau peut être offert par un seul membre (payeur non participant).
-- Deux payeurs partagent automatiquement le montant à 50/50 ; le récap crédite
-  chacun de sa contribution réelle et conserve `Σ soldes = 0`.
-- En cas de centime impair, le membre avec l'identifiant le plus petit reçoit
-  le centime restant.
-- Plusieurs membres peuvent être destinataires d'un cadeau ; chacun ne voit ni
-  le cadeau ni son prix, sauf s'il en est aussi payeur ou participant. Il est
-  donc possible d'acheter un cadeau pour soi. L'éditeur qui se choisit comme
-  destinataire doit aussi payer ou participer, sinon le cadeau lui serait
-  immédiatement masqué.
-- Les anciens cadeaux où le destinataire était déjà payeur ou participant
-  restent visibles pour cette personne ; ce comportement s'applique aussi aux
-  nouveaux cadeaux.
-- Le destinataire peut être extérieur à la famille (ex. « Mamie »).
-- Une personne masquée ne voit ni le cadeau ni son prix dans l'onglet Cadeaux.
-  Elle ne peut pas être payeur ni participante, pour que ses soldes restent
-  exacts.
-- Un cadeau masqué n'apparaît pas dans le détail du récap de la personne
-  concernée, mais les soldes et règlements restent globaux.
+- The displayed sum of shares always equals the price.
+- A gift can be offered by a single member (payer not participating).
+- Two payers automatically share the amount 50/50; the summary credits each
+  with their actual contribution and keeps `Σ balances = 0`.
+- In case of an odd cent, the member with the smallest identifier receives
+  the remaining cent.
+- Several members can be recipients of a gift; each one sees neither the gift
+  nor its price, unless they are also payer or participant. It is therefore
+  possible to buy a gift for oneself. The editor choosing themselves as
+  recipient must also pay or participate, otherwise the gift would be
+  immediately hidden from them.
+- Old gifts where the recipient was already payer or participant remain
+  visible to that person; this behavior also applies to new gifts.
+- The recipient can be outside the family (e.g. "Mamie").
+- A hidden person sees neither the gift nor its price in the Gifts tab. They
+  cannot be payer or participant, so that their balances remain exact.
+- A hidden gift does not appear in the summary detail of the affected person,
+  but balances and settlements remain global.
 
-### 6.2 Idées cadeaux `/idees`
+### 6.2 Gift ideas `/idees`
 
-- Liste d'idées glanées au fil de l'année : titre obligatoire, lien, notes,
-  destinataire facultatif (membre ou texte libre).
-- Une idée ne porte ni montant, ni payeur, ni parts : elle n'entre jamais dans
-  le récapitulatif.
-- Une idée associée à un membre est **invisible pour ce destinataire**, pour
-  préserver la surprise. Aucun bypass administrateur.
-- Action « Créer le cadeau » : ouvre le formulaire Cadeaux pré-rempli avec le
-  titre, le lien et le destinataire ; le cadeau enregistré remplace l'idée, qui
-  est alors supprimée de la liste.
-- Ajout, édition et suppression avec confirmation.
-- Recherche dans la liste par titre, notes, lien, destinataire ou auteur,
-  insensible aux accents et à la casse. Un sélecteur optionnel restreint la
-  recherche à **Tout** (défaut), **Titre**, **Destinataire** ou **Auteur**.
+- List of ideas gathered throughout the year: required title, link, notes,
+  optional recipient (member or free text).
+- An idea has no amount, payer or shares: it never enters the summary.
+- An idea associated with a member is **invisible to that recipient**, to
+  preserve the surprise. No administrator bypass.
+- "Create the gift" action: opens the Gifts form pre-filled with the title,
+  link and recipient; the saved gift replaces the idea, which is then removed
+  from the list.
+- Adding, editing and deleting with confirmation.
+- Search in the list by title, notes, link, recipient or author, insensitive
+  to accents and case. An optional selector restricts search to **Tout**
+  (All, default), **Titre** (Title), **Destinataire** (Recipient) or
+  **Auteur** (Author).
 
-**Critères d'acceptation**
+**Acceptance criteria**
 
-- Une idée sans destinataire est visible par tous.
-- Une idée destinée à un membre n'apparaît ni dans sa liste, ni dans un accès
-  direct (`PATCH`/`DELETE` renvoient `404`).
-- La transformation en cadeau demande le prix, le payeur et la répartition ;
-  l'idée n'est supprimée qu'après la création réussie du cadeau.
-- Les idées ne modifient ni les parts ni les soldes.
+- An idea without a recipient is visible to everyone.
+- An idea intended for a member appears neither in their list nor through
+  direct access (`PATCH`/`DELETE` return `404`).
+- Converting to a gift asks for the price, payer and split; the idea is
+  deleted only after the gift has been created successfully.
+- Ideas modify neither shares nor balances.
 
-### 6.3 Frais annexes `/frais`
+### 6.3 Extra expenses `/frais`
 
-- Même moteur de dépense, avec catégorie : `deco`, `transport`, `drinks`,
-  `packaging`, `other`, et une date. Comme pour les cadeaux, un ou deux membres
-  peuvent payer ; deux payeurs partagent automatiquement la somme à 50/50.
-- Liste filtrable par catégorie, total cumulé.
-- Ajout/édition/suppression.
+- Same expense engine, with a category: `deco`, `transport`, `drinks`,
+  `packaging`, `other`, and a date. As with gifts, one or two members can pay;
+  two payers automatically share the amount 50/50.
+- List filterable by category, cumulative total.
+- Add/edit/delete.
 
-**Critères d'acceptation**
+**Acceptance criteria**
 
-- Un frais annexe apparaît immédiatement dans le récapitulatif.
-- Le payeur et les participants sont visibles dans la liste.
+- An extra expense appears immediately in the summary.
+- The payer and participants are visible in the list.
 
-### 6.4 Récapitulatif `/recap`
+### 6.4 Summary `/recap`
 
-- Cartes par membre : formule `total payé − part attribuée = solde net`, puis
-  indication claire du montant à recevoir, à payer ou du compte équilibré.
-- Créanciers en vert/doré, débiteurs en rouge.
-- Liste numérotée des règlements, dans l'ordre glouton : « Alice doit 12,50 €
-  à Bob », avec une explication concise de l'étape.
-- Tableau détaillé de toutes les dépenses visibles.
-- Si des cadeaux sont masqués au lecteur, le détail les omet et une note
-  explique que les soldes, totaux et règlements restent globaux.
-- Alerte si l'invariant de somme nulle est violé (ne doit pas arriver).
-- État vide explicite si aucune dépense.
+- Cards per member: formula `total paid − assigned share = net balance`, then
+  a clear indication of the amount to receive, to pay, or of the balanced
+  account.
+- Creditors in green/gold, debtors in red.
+- Numbered list of settlements, in greedy order: "Alice owes €12.50 to Bob",
+  with a concise explanation of the step.
+- Detailed table of all visible expenses.
+- If gifts are hidden from the reader, the detail omits them and a note
+  explains that balances, totals and settlements remain global.
+- Alert if the zero-sum invariant is violated (should not happen).
+- Explicit empty state if there is no expense.
 
-**Critères d'acceptation**
+**Acceptance criteria**
 
-- La somme des soldes affichés vaut zéro.
-- Les montants sont formatés en euros français.
-- Un membre archivé avec un solde non nul reste visible.
+- The sum of displayed balances equals zero.
+- Amounts are formatted in French euros.
+- An archived member with a non-zero balance remains visible.
 
-### 6.5 Repas `/repas`
+### 6.5 Meals `/repas`
 
-Hiérarchie à trois niveaux :
+Three-level hierarchy:
 
-1. **Jour** : libellé et date facultative (ex. « Mardi 24 décembre »).
-2. **Repas** : libellé et heure facultative (ex. « Dîner », 20:00).
-3. **Plat** : intitulé, membre assigné facultatif, note, case « fait ».
+1. **Day**: label and optional date (e.g. "Mardi 24 décembre").
+2. **Meal**: label and optional time (e.g. "Dîner", 20:00).
+3. **Dish**: title, optional assigned member, note, "done" checkbox.
 
-- Ajout/édition/suppression aux trois niveaux.
-- Réordonnancement par boutons monter/descendre.
-- Aucun montant dans cet onglet : les achats vont dans les frais annexes.
-- Un plat peut être assigné à un membre archivé ? Non : seuls les membres
-  actifs sont proposés, mais un plat existant conserve son assignation.
+- Add/edit/delete at all three levels.
+- Reordering with up/down buttons.
+- No amount in this tab: purchases go to extra expenses.
+- Can a dish be assigned to an archived member? No: only active members are
+  offered, but an existing dish keeps its assignment.
 
-**Critères d'acceptation**
+**Acceptance criteria**
 
-- Supprimer un jour supprime ses repas et plats (cascade).
-- Les sections sont ordonnées par position, puis par date.
-- La case « fait » est persistée.
+- Deleting a day deletes its meals and dishes (cascade).
+- Sections are ordered by position, then by date.
+- The "done" checkbox is persisted.
 
-### 6.6 Famille `/famille` (admin)
+### 6.6 Family `/famille` (admin)
 
-- Tableau : nom, email, rôle, statut, liaison Keycloak, couleur.
-- Tri alphabétique français, insensible aux accents, membres actifs d'abord.
-- Recherche par prénom ou email, insensible aux accents et à la casse.
-- Ajout, édition, archivage, réactivation.
-- Couleurs issues d'une palette de Noël.
-- Email facultatif, unique, insensible à la casse.
-- Un membre invité par email est rattaché à son compte Keycloak à sa première
-  connexion.
+- Table: name, email, role, status, Keycloak link, color.
+- French alphabetical sort, accent-insensitive, active members first.
+- Search by first name or email, insensitive to accents and case.
+- Adding, editing, archiving, reactivating.
+- Colors from a Christmas palette.
+- Optional email, unique, case-insensitive.
+- A member invited by email is linked to their Keycloak account on first
+  login.
 
-**Critères d'acceptation**
+**Acceptance criteria**
 
-- Les actions sont refusées aux non-admins (`403`).
-- Le dernier admin ne peut pas être retiré.
-- Un membre avec des dépenses ne peut pas être supprimé définitivement.
+- Actions are refused to non-admins (`403`).
+- The last admin cannot be removed.
+- A member with expenses cannot be permanently deleted.
 
-## 7. Modèle de données
+## 7. Data model
 
 ```text
 members
@@ -328,130 +324,124 @@ meal_items
   note, done, position
 ```
 
-### Pourquoi une seule table `expenses` ?
+### Why a single `expenses` table?
 
-Cadeaux et frais annexes partagent exactement le même mécanisme financier
-(montant, contributions des payeurs, parts). Une seule table garantit que le
-récapitulatif ne peut pas oublier une catégorie et simplifie les agrégats. Les
-champs spécifiques aux cadeaux (`recipient_*`, `url`) sont nullable pour les
-frais.
+Gifts and extra expenses share exactly the same financial mechanism (amount,
+payer contributions, shares). A single table ensures the summary cannot forget
+a category and simplifies aggregates. Gift-specific fields (`recipient_*`,
+`url`) are nullable for extra expenses.
 
-`expense_payers` enregistre les contributions payées en centimes. Une migration
-reprend l'ancien `payer_id` pour chaque dépense ; `payer_id` reste l'identifiant
-principal pour compatibilité. `expense_recipients` conserve le ou les membres
-destinataires et est initialisée depuis l'ancien `recipient_member_id`.
+`expense_payers` records paid contributions in cents. A migration copies the
+old `payer_id` for each expense; `payer_id` remains the primary identifier for
+compatibility. `expense_recipients` keeps the member recipient(s) and is
+initialized from the old `recipient_member_id`.
 
-`expense_hidden_members` est une liste de masquages supplémentaires.
-`expense_recipients` masque automatiquement les destinataires membres qui ne
-sont ni payeurs ni participants. Un destinataire impliqué dans le financement
-voit le cadeau, ce qui permet notamment de l'acheter pour soi. L'utilisateur
-qui édite ne peut pas enregistrer un cadeau qui lui serait masqué. Ces règles
-ne concernent que les cadeaux. Le
-statut de cadeau (`idea/bought/wrapped`) a été supprimé par la migration
-`0003_drop_gift_status.sql` et ne fait plus partie du modèle.
+`expense_hidden_members` is a list of additional hiding rules.
+`expense_recipients` automatically hides member recipients who are neither
+payers nor participants. A recipient involved in the financing sees the gift,
+which notably allows buying it for themselves. The editing user cannot save a
+gift that would be hidden from them. These rules only concern gifts. Gift
+status (`idea/bought/wrapped`) was removed by migration
+`0003_drop_gift_status.sql` and is no longer part of the model.
 
-`gift_ideas` est volontairement séparée de `expenses` : une idée n'a pas de
-montant et ne doit jamais entrer dans les parts ni dans le récapitulatif. Elle
-devient une dépense uniquement lors de sa transformation en cadeau. La
-visibilité d'une idée est calculée directement depuis `recipient_member_id` :
-aucune table de masquage supplémentaire.
+`gift_ideas` is deliberately separate from `expenses`: an idea has no amount
+and must never enter shares or the summary. It becomes an expense only when
+converted into a gift. Idea visibility is computed directly from
+`recipient_member_id`: no additional hiding table.
 
-## 8. Persistance — SQLite
+## 8. Persistence — SQLite
 
-- **SGBD** : SQLite 3, fichier unique.
-- **Driver** : `modernc.org/sqlite` (pur Go, `CGO_ENABLED=0`, binaire statique).
-- **Fichier** : variable `XMAS_DB`, défaut `./data/xmascount.db`. Le répertoire
-  est créé automatiquement.
-- **Pragmas** : `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000`,
+- **DBMS**: SQLite 3, single file.
+- **Driver**: `modernc.org/sqlite` (pure Go, `CGO_ENABLED=0`, static binary).
+- **File**: variable `XMAS_DB`, default `./data/xmascount.db`. The directory
+  is created automatically.
+- **Pragmas**: `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000`,
   `synchronous=NORMAL`.
-- **Accès** : `database/sql`, requêtes préparées, pas d'ORM. Une seule
-  connexion ouverte (`SetMaxOpenConns(1)`) pour cette application familiale ;
-  WAL permet malgré tout des lectures concurrentes.
-- **Migrations** : fichiers SQL embarqués dans `internal/store/migrations/`,
-  appliqués au démarrage dans une transaction, suivis par `schema_migrations`.
-  Une migration appliquée ne doit jamais être modifiée ; on en ajoute une
-  nouvelle.
-- **Sauvegarde** : arrêter l'application puis copier le fichier `.db` (et, si
-  présente, `-wal`) ; ou `sqlite3 data/xmascount.db ".backup 'sauvegarde.db'"`.
-  Le volume Docker `xmascount-data` contient la base.
-- **Limites** : une seule instance applicative, pas de réplication, pas de
-  scaling horizontal. Adapté à une famille, pas à un SaaS.
+- **Access**: `database/sql`, prepared statements, no ORM. A single open
+  connection (`SetMaxOpenConns(1)`) for this family app; WAL still allows
+  concurrent reads.
+- **Migrations**: SQL files embedded in `internal/store/migrations/`, applied
+  on startup in a transaction, tracked by `schema_migrations`. An applied
+  migration must never be modified; a new one is added.
+- **Backup**: stop the application then copy the `.db` file (and `-wal` if
+  present); or `sqlite3 data/xmascount.db ".backup 'backup.db'"`. The Docker
+  volume `xmascount-data` contains the database.
+- **Limits**: a single application instance, no replication, no horizontal
+  scaling. Suitable for a family, not for a SaaS.
 
-## 9. API REST
+## 9. REST API
 
-Préfixe `/api/v1`. JSON uniquement. Authentification par session HttpOnly.
+Prefix `/api/v1`. JSON only. Authentication through an HttpOnly session.
 
 ### Endpoints
 
-| Méthode | Route | Accès | Description |
+| Method | Route | Access | Description |
 |---|---|---|---|
 | GET | `/healthz` | public | liveness |
-| GET | `/auth/login?redirect=` | public | démarre le flow OIDC |
-| GET | `/auth/callback` | public | retour Keycloak |
-| POST | `/auth/logout` | session | détruit la session, renvoie `{redirect}` |
-| GET | `/api/v1/me` | session | membre courant + `isAdmin` |
-| GET | `/api/v1/members` | session | tous les membres (actifs et archivés), pour résoudre les noms |
-| POST | `/api/v1/members` | admin | crée un membre |
-| PATCH | `/api/v1/members/:id` | admin | modifie nom, email, couleur, rôle, actif |
-| DELETE | `/api/v1/members/:id` | admin | archive le membre |
-| GET | `/api/v1/gifts` | session | liste des cadeaux visibles pour le lecteur |
-| POST | `/api/v1/gifts` | session | crée un cadeau |
-| PATCH | `/api/v1/gifts/:id` | session | remplace le cadeau, ses parts et sa visibilité |
-| DELETE | `/api/v1/gifts/:id` | session | supprime un cadeau |
-| GET | `/api/v1/gift-ideas` | session | liste des idées visibles pour le lecteur |
-| POST | `/api/v1/gift-ideas` | session | crée une idée cadeau |
-| PATCH | `/api/v1/gift-ideas/:id` | session | remplace le titre, le lien, les notes et le destinataire |
-| DELETE | `/api/v1/gift-ideas/:id` | session | supprime une idée |
-| GET | `/api/v1/expenses?category=` | session | liste des frais annexes, filtre optionnel |
-| POST | `/api/v1/expenses` | session | crée un frais annexe |
-| PATCH | `/api/v1/expenses/:id` | session | remplace le frais et ses parts |
-| DELETE | `/api/v1/expenses/:id` | session | supprime un frais |
-| GET | `/api/v1/recap` | session | membres, soldes, règlements, détail visible, totaux et `hasHiddenGifts` |
-| GET | `/api/v1/meal-days` | session | arbre complet des repas |
-| POST | `/api/v1/meal-days` | session | crée un jour |
-| PATCH/DELETE | `/api/v1/meal-days/:id` | session | édite / supprime un jour |
-| PATCH | `/api/v1/meal-days/:id/move` | session | réordonne un jour (`{direction:"up"|"down"}`) |
-| POST | `/api/v1/meal-days/:id/meals` | session | crée un repas |
-| PATCH/DELETE | `/api/v1/meals/:id` | session | édite / supprime un repas |
-| PATCH | `/api/v1/meals/:id/move` | session | réordonne un repas |
-| POST | `/api/v1/meals/:id/items` | session | crée un plat |
-| PATCH/DELETE | `/api/v1/meal-items/:id` | session | remplace / supprime un plat (`title`, `memberId`, `note`, `done`) |
-| PATCH | `/api/v1/meal-items/:id/move` | session | réordonne un plat |
+| GET | `/auth/login?redirect=` | public | starts the OIDC flow |
+| GET | `/auth/callback` | public | Keycloak return |
+| POST | `/auth/logout` | session | destroys the session, returns `{redirect}` |
+| GET | `/api/v1/me` | session | current member + `isAdmin` |
+| GET | `/api/v1/members` | session | all members (active and archived), to resolve names |
+| POST | `/api/v1/members` | admin | creates a member |
+| PATCH | `/api/v1/members/:id` | admin | edits name, email, color, role, active |
+| DELETE | `/api/v1/members/:id` | admin | archives the member |
+| GET | `/api/v1/gifts` | session | list of gifts visible to the reader |
+| POST | `/api/v1/gifts` | session | creates a gift |
+| PATCH | `/api/v1/gifts/:id` | session | replaces the gift, its shares and its visibility |
+| DELETE | `/api/v1/gifts/:id` | session | deletes a gift |
+| GET | `/api/v1/gift-ideas` | session | list of ideas visible to the reader |
+| POST | `/api/v1/gift-ideas` | session | creates a gift idea |
+| PATCH | `/api/v1/gift-ideas/:id` | session | replaces the title, link, notes and recipient |
+| DELETE | `/api/v1/gift-ideas/:id` | session | deletes an idea |
+| GET | `/api/v1/expenses?category=` | session | list of extra expenses, optional filter |
+| POST | `/api/v1/expenses` | session | creates an extra expense |
+| PATCH | `/api/v1/expenses/:id` | session | replaces the expense and its shares |
+| DELETE | `/api/v1/expenses/:id` | session | deletes an expense |
+| GET | `/api/v1/recap` | session | members, balances, settlements, visible detail, totals and `hasHiddenGifts` |
+| GET | `/api/v1/meal-days` | session | full meal tree |
+| POST | `/api/v1/meal-days` | session | creates a day |
+| PATCH/DELETE | `/api/v1/meal-days/:id` | session | edits / deletes a day |
+| PATCH | `/api/v1/meal-days/:id/move` | session | reorders a day (`{direction:"up"|"down"}`) |
+| POST | `/api/v1/meal-days/:id/meals` | session | creates a meal |
+| PATCH/DELETE | `/api/v1/meals/:id` | session | edits / deletes a meal |
+| PATCH | `/api/v1/meals/:id/move` | session | reorders a meal |
+| POST | `/api/v1/meals/:id/items` | session | creates a dish |
+| PATCH/DELETE | `/api/v1/meal-items/:id` | session | replaces / deletes a dish (`title`, `memberId`, `note`, `done`) |
+| PATCH | `/api/v1/meal-items/:id/move` | session | reorders a dish |
 
-Notes de contrat :
+Contract notes:
 
-- `PATCH /gifts/:id` et `PATCH /expenses/:id` remplacent **tous** les champs
-  éditables et la répartition. Le cadeau remplace aussi sa liste
-  `hiddenFromMemberIds`.
-- Un cadeau masqué pour l'utilisateur courant est invisible : `PATCH` et
-  `DELETE` renvoient `404`, comme s'il n'existait pas.
-- `payerIds` contient un ou deux membres ; deux payeurs contribuent à parts
-  égales. `payerId` reste l'identifiant du payeur principal pour compatibilité
-  et pour départager les centimes des parts égales.
-- `recipientMemberIds` contient tous les destinataires membres. Le champ
-  historique `recipientMemberId` continue d'indiquer le premier destinataire.
-- Les membres de `recipientMemberIds` sont masqués automatiquement, sans
-  bypass administrateur, sauf s'ils sont payeurs ou participants. L'éditeur ne
-  peut se choisir comme destinataire que s'il participe au financement.
-- `hiddenFromMemberIds` permet de masquer le cadeau à d'autres membres. Les
-  payeurs, les participants et l'utilisateur qui édite ne peuvent pas être
-  masqués par cette liste.
-- Aucun bypass administrateur : la règle de visibilité s'applique à tous.
-- `GET /gift-ideas` omet les idées dont le lecteur est le destinataire.
-  `PATCH` et `DELETE` sur une idée masquée renvoient `404`. Une idée portant à
-  la fois `recipientMemberId` et `recipientName` est refusée.
-- `GET /recap` calcule les soldes et totaux sur toutes les dépenses, mais
-  filtre le détail `expenses` pour le lecteur. `hasHiddenGifts` signale qu'un
-  cadeau au moins est masqué.
-- `PATCH /meals/:id` remplace le libellé et l'heure.
-- `PATCH /meal-items/:id` remplace le titre, le membre assigné, la note et
-  l'état `done` ; c'est ce que le front envoie aussi pour cocher un plat.
-- Les listes sont triées : dépenses par date décroissante, puis id ; repas par
-  position puis id.
-- Les membres archivés restent lisibles et acceptés dans une dépense existante
-  ou une édition ; le front ne les propose pas pour une nouvelle dépense.
+- `PATCH /gifts/:id` and `PATCH /expenses/:id` replace **all** editable fields
+  and the split. The gift also replaces its `hiddenFromMemberIds` list.
+- A gift hidden from the current user is invisible: `PATCH` and `DELETE`
+  return `404`, as if it did not exist.
+- `payerIds` contains one or two members; two payers contribute equal shares.
+  `payerId` remains the primary payer identifier for compatibility and for
+  breaking ties on cents in equal shares.
+- `recipientMemberIds` contains all member recipients. The legacy
+  `recipientMemberId` field keeps indicating the first recipient.
+- Members in `recipientMemberIds` are hidden automatically, with no
+  administrator bypass, unless they are payers or participants. The editor can
+  choose themselves as recipient only if they participate in the financing.
+- `hiddenFromMemberIds` hides the gift from other members. Payers, participants
+  and the editing user cannot be hidden through this list.
+- No administrator bypass: the visibility rule applies to everyone.
+- `GET /gift-ideas` omits ideas for which the reader is the recipient.
+  `PATCH` and `DELETE` on a hidden idea return `404`. An idea carrying both
+  `recipientMemberId` and `recipientName` is rejected.
+- `GET /recap` computes balances and totals over all expenses, but filters the
+  `expenses` detail for the reader. `hasHiddenGifts` signals that at least one
+  gift is hidden.
+- `PATCH /meals/:id` replaces the label and time.
+- `PATCH /meal-items/:id` replaces the title, assigned member, note and `done`
+  state; this is also what the front end sends to tick a dish.
+- Lists are sorted: expenses by descending date, then id; meals by position
+  then id.
+- Archived members remain readable and accepted in an existing expense or an
+  edit; the front end does not offer them for a new expense.
 
-### Exemples de requêtes
+### Request examples
 
 ```json
 POST /api/v1/gifts
@@ -489,7 +479,7 @@ POST /api/v1/expenses
 }
 ```
 
-Réponse d'un cadeau ou d'un frais :
+Response for a gift or extra expense:
 
 ```json
 {
@@ -526,7 +516,7 @@ POST /api/v1/gift-ideas
 }
 ```
 
-Réponse d'une idée :
+Response for an idea:
 
 ```json
 {
@@ -541,13 +531,13 @@ Réponse d'une idée :
 }
 ```
 
-### Format d'erreur
+### Error format
 
 ```json
 { "error": { "code": "last_admin", "message": "Impossible d'archiver le dernier administrateur actif." } }
 ```
 
-Codes utilisés : `invalid_json`, `invalid_name`, `invalid_email`,
+Codes used: `invalid_json`, `invalid_name`, `invalid_email`,
 `invalid_role`, `invalid_color`, `invalid_id`, `invalid_amount`,
 `invalid_split`, `invalid_expense`, `invalid_recipient`, `invalid_visibility`,
 `invalid_label`, `invalid_date`, `invalid_time`, `invalid_title`,
@@ -555,179 +545,176 @@ Codes utilisés : `invalid_json`, `invalid_name`, `invalid_email`,
 `member_not_found`, `unauthenticated`, `forbidden`, `csrf`, `not_found`,
 `email_exists`, `last_admin`, `inactive`, `internal`.
 
-## 10. Authentification et sécurité
+## 10. Authentication and security
 
-- **Keycloak** : realm `XMASCOUNT`, client confidentiel `xmascount-web`.
-- **BFF** : le serveur exécute le flow authorization code + PKCE (S256) et
-  dépose un cookie de session opaque `xmascount_session` (`HttpOnly`,
-  `SameSite=Lax`, `Secure` si HTTPS). Aucun token OIDC n'est exposé au
-  navigateur.
-- **Sessions** : stockées dans SQLite, hash SHA-256 de l'identifiant, TTL
-  configurable (`XMAS_SESSION_TTL`, 12 h par défaut). Purge au démarrage et
-  après connexion.
-- **CSRF** : les méthodes `POST`, `PUT`, `PATCH`, `DELETE` vérifient que
-  l'en-tête `Origin` correspond à `XMAS_BASE_URL`. Les requêtes sans `Origin`
-  sont autorisées (curl/scripts) car elles ne portent pas le cookie
-  automatiquement.
-- **Rattachement** : par `keycloak_sub`, puis par email, puis création
-  automatique d'un membre. Le premier membre est admin.
-- **Développement** : `XMAS_AUTH_MODE=none` crée un membre « Dev » admin et
-  contourne Keycloak. **Interdit en production.**
-- **En-têtes** : `X-Content-Type-Options`, `X-Frame-Options: DENY`,
+- **Keycloak**: realm `XMASCOUNT`, confidential client `xmascount-web`.
+- **BFF**: the server runs the authorization code + PKCE (S256) flow and sets
+  an opaque session cookie `xmascount_session` (`HttpOnly`, `SameSite=Lax`,
+  `Secure` if HTTPS). No OIDC token is exposed to the browser.
+- **Sessions**: stored in SQLite, SHA-256 hash of the identifier, configurable
+  TTL (`XMAS_SESSION_TTL`, 12 h by default). Purged on startup and after
+  login.
+- **CSRF**: `POST`, `PUT`, `PATCH` and `DELETE` methods check that the
+  `Origin` header matches `XMAS_BASE_URL`. Requests without `Origin` are
+  allowed (curl/scripts) because they do not carry the cookie automatically.
+- **Linking**: by `keycloak_sub`, then by email, then automatic creation of a
+  member. The first member is admin.
+- **Development**: `XMAS_AUTH_MODE=none` creates an admin "Dev" member and
+  bypasses Keycloak. **Forbidden in production.**
+- **Headers**: `X-Content-Type-Options`, `X-Frame-Options: DENY`,
   `Referrer-Policy: same-origin`.
-- **Secrets** : uniquement par variables d'environnement. `.env` est ignoré
-  par Git. Les valeurs du realm de dev sont explicitement non-production.
+- **Secrets**: environment variables only. `.env` is ignored by Git. The
+  development realm values are explicitly non-production.
 
 ## 11. Design system
 
-- **Rouge Noël** : `#9E1B32` (clair) / `#D64550` (sombre).
-- **Vert sapin** : `#14532D` / `#2D6A4F`.
-- **Doré** : `#C9A227` / `#E3C567`.
-- **Fond crème** : `#FBF7EF` ; nuit sapin : `#0E1712`.
-- Le doré est réservé aux accents, bordures, focus et grands titres. Le texte
-  courant reste brun ou crème pour respecter le contraste.
-- Typographie : Cormorant Garamond pour les titres, Inter pour le texte,
-  auto-hébergées via `@fontsource` (pas de requête Google Fonts).
-- Composants : shadcn-vue (style `vega`, base `reka`), Tailwind CSS 4,
-  variables CSS dans `web/src/style.css`.
-- Mode sombre : classe `.dark`, préférence système, bascule dans le menu
-  utilisateur, mémorisée dans `localStorage`.
-- Accessibilité : navigation clavier, labels de formulaire, focus visible
-  doré, respect de `prefers-reduced-motion`.
-- Responsive : navigation horizontale scrollable sur mobile, tableaux
-  défilants, dialogues pleine largeur sur petit écran.
+- **Christmas red**: `#9E1B32` (light) / `#D64550` (dark).
+- **Fir green**: `#14532D` / `#2D6A4F`.
+- **Gold**: `#C9A227` / `#E3C567`.
+- **Cream background**: `#FBF7EF`; fir night: `#0E1712`.
+- Gold is reserved for accents, borders, focus and large headings. Body text
+  remains brown or cream to respect contrast.
+- Typography: Cormorant Garamond for headings, Inter for text, self-hosted via
+  `@fontsource` (no Google Fonts request).
+- Components: shadcn-vue (`vega` style, `reka` base), Tailwind CSS 4, CSS
+  variables in `web/src/style.css`.
+- Dark mode: `.dark` class, system preference, toggle in the user menu,
+  remembered in `localStorage`.
+- Accessibility: keyboard navigation, form labels, visible gold focus, respect
+  for `prefers-reduced-motion`.
+- Responsive: horizontally scrollable navigation on mobile, scrollable tables,
+  full-width dialogs on small screens.
 
-## 12. Architecture et arborescence
+## 12. Architecture and file tree
 
 ```text
-cmd/server/               point d'entrée, flags, arrêt gracieux
-internal/config/          configuration par variables d'environnement
-internal/auth/            flow OIDC, sessions, CSRF, middleware
-internal/domain/          modèles, répartition des parts, calcul du récapitulatif
-internal/store/           SQLite, migrations, requêtes membres/sessions/dépenses/repas
+cmd/server/               entry point, flags, graceful shutdown
+internal/config/          environment-variable configuration
+internal/auth/            OIDC flow, sessions, CSRF, middleware
+internal/domain/          models, share splitting, summary calculation
+internal/store/           SQLite, migrations, member/session/expense/meal queries
   migrations/0001_init.sql
-internal/httpapi/         routes Gin, handlers, validation, erreurs
-  expenses.go             cadeaux + frais annexes
-  recap.go                soldes et règlements
-  meals.go                jours, repas et plats
-internal/version/         version injectée par -ldflags
-web/                      front Vue + embed.go + handler.go
-  src/components/ui/      composants shadcn-vue générés
+internal/httpapi/         Gin routes, handlers, validation, errors
+  expenses.go             gifts + extra expenses
+  recap.go                balances and settlements
+  meals.go                days, meals and dishes
+internal/version/         version injected by -ldflags
+web/                      Vue front end + embed.go + handler.go
+  src/components/ui/      generated shadcn-vue components
   src/components/layout/  shell, navigation
-  src/components/common/  en-têtes, états vides
-  src/components/expenses/ formulaire, répartition, carte de dépense
-  src/components/meals/   formulaire jour/repas/plat
-  src/views/              les six onglets
-doc/specification.md      ce document
-deploy/keycloak/          realm de développement
-.github/workflows/ci.yml  CI Go + Web
+  src/components/common/  headers, empty states
+  src/components/expenses/ form, split, expense card
+  src/components/meals/   day/meal/dish form
+  src/views/              the six tabs
+doc/specification.md      this document
+deploy/keycloak/          development realm
+.github/workflows/ci.yml  Go + Web CI
 ```
 
-Le binaire unique embarque `web/dist` via `//go:embed all:dist`. En
-développement, Vite sert le front sur `:5173` et proxifie `/api`, `/auth` et
-`/healthz` vers `:8080`. En production, un seul port sert l'API et le front.
+The single binary embeds `web/dist` through `//go:embed all:dist`. In
+development, Vite serves the front end on `:5173` and proxies `/api`, `/auth`
+and `/healthz` to `:8080`. In production, a single port serves the API and the
+front end.
 
-## 13. Build, exécution, déploiement
+## 13. Build, run, deployment
 
-### Variables d'environnement
+### Environment variables
 
-| Variable | Défaut | Rôle |
+| Variable | Default | Purpose |
 |---|---|---|
-| `XMAS_ADDR` | `:8080` | adresse d'écoute |
-| `XMAS_DB` | `./data/xmascount.db` | fichier SQLite |
-| `XMAS_BASE_URL` | `http://localhost:8080` | URL publique (cookies, redirections, CSRF) |
-| `XMAS_AUTH_MODE` | `oidc` | `oidc` ou `none` (dev) |
-| `XMAS_OIDC_ISSUER` | — | ex. `http://localhost:8081/realms/XMASCOUNT` |
+| `XMAS_ADDR` | `:8080` | listen address |
+| `XMAS_DB` | `./data/xmascount.db` | SQLite file |
+| `XMAS_BASE_URL` | `http://localhost:8080` | public URL (cookies, redirects, CSRF) |
+| `XMAS_AUTH_MODE` | `oidc` | `oidc` or `none` (dev) |
+| `XMAS_OIDC_ISSUER` | — | e.g. `http://localhost:8081/realms/XMASCOUNT` |
 | `XMAS_OIDC_CLIENT_ID` | — | `xmascount-web` |
-| `XMAS_OIDC_CLIENT_SECRET` | — | secret du client |
-| `XMAS_OIDC_ADMIN_ROLE` | `xmascount-admin` | rôle realm admin |
-| `XMAS_SESSION_TTL` | `12h` | durée de vie de session |
+| `XMAS_OIDC_CLIENT_SECRET` | — | client secret |
+| `XMAS_OIDC_ADMIN_ROLE` | `xmascount-admin` | admin realm role |
+| `XMAS_SESSION_TTL` | `12h` | session lifetime |
 
-### Commandes Make
+### Make commands
 
-| Commande | Effet |
+| Command | Effect |
 |---|---|
-| `make dev` | serveur Go + Vite, auth désactivée par défaut |
-| `make dev-oidc` | idem avec Keycloak |
-| `make run` | build complet + binaire embarqué sur `:8080` |
-| `make build` | front + binaire `bin/xmascount` |
-| `make build-for-linux` | binaire Linux (`LINUX_ARCH=amd64` par défaut) |
+| `make dev` | Go server + Vite, auth disabled by default |
+| `make dev-oidc` | same with Keycloak |
+| `make run` | full build + embedded binary on `:8080` |
+| `make build` | front end + `bin/xmascount` binary |
+| `make build-for-linux` | Linux binary (`LINUX_ARCH=amd64` by default) |
 | `make build-for-linux-all` | Linux amd64 + arm64 |
-| `make web-dev` | Vite seul |
-| `make web-build` | build du front |
-| `make test` | vet + tests Go + tests front + typecheck |
+| `make web-dev` | Vite only |
+| `make web-build` | front-end build |
+| `make test` | vet + Go tests + front tests + typecheck |
 | `make lint` | golangci-lint |
-| `make keycloak-up` | Keycloak de dev sur `:8081` |
-| `make docker-up` | stack complète (profil `full`) |
-| `make db-reset` | supprime la base de dev (confirmation) |
+| `make keycloak-up` | development Keycloak on `:8081` |
+| `make docker-up` | full stack (`full` profile) |
+| `make db-reset` | deletes the development database (confirmation) |
 
-### Keycloak de développement
+### Development Keycloak
 
-`compose.yaml` démarre Keycloak 26 sur `http://localhost:8081` et importe
-`deploy/keycloak/realm-XMASCOUNT.json`. Comptes de test : `alice` / `alice`
-(admin) et `bob` / `bob` (membre). Console d'administration : `admin` /
-`admin`. Ces identifiants sont strictement réservés au développement.
+`compose.yaml` starts Keycloak 26 on `http://localhost:8081` and imports
+`deploy/keycloak/realm-XMASCOUNT.json`. Test accounts: `alice` / `alice`
+(admin) and `bob` / `bob` (member). Administration console: `admin` /
+`admin`. These credentials are strictly reserved for development.
 
 ### Docker
 
-Le `Dockerfile` construit le front avec Node, puis le binaire Go statique, et
-copie uniquement le binaire dans une image distroless. La base vit dans le
-volume `/data`.
+The `Dockerfile` builds the front end with Node, then the static Go binary,
+and copies only the binary into a distroless image. The database lives in the
+`/data` volume.
 
 ## 14. Tests
 
-- **Domaine** : parts égales et personnalisées, reste de division, payeur non
-  participant, validation cadeau/frais, soldes, somme nulle, règlements,
-  `Expense.HiddenFrom`.
-- **Store** : migrations, CRUD membres, email insensible à la casse, sessions
-  valides/expirées/supprimées, rattachement Keycloak par sujet et par email,
-  membre inactif, CRUD dépenses avec parts en transaction, visibilité des
-  cadeaux et filtrage par viewer, colonne `status` absente, CRUD idées cadeaux
-  et visibilité au destinataire, arbre des repas, cascade et réordonnancement.
-- **HTTP** : `/me`, membres, cadeaux, frais, idées cadeaux, récapitulatif,
-  jours/repas/plats, validation, protection du dernier admin, règles de
-  visibilité, 404 JSON sur les routes API inconnues.
-- **Front** : Vitest sur les helpers monétaires, la répartition, le tri des
-  membres et des cadeaux, la recherche insensible aux accents ; `vue-tsc` en
-  mode strict ; build Vite.
-- **CI** : GitHub Actions exécute Go vet/test/lint et les tests/typecheck/build
-  du front.
-- **Manuel** : `make dev` sans Keycloak, puis `make keycloak-up && make dev-oidc`
-  avec connexion alice/bob, ajout de membre, cadeau masqué, frais, récap, repas,
-  archivage et déconnexion.
+- **Domain**: equal and custom shares, division remainder, payer not
+  participating, gift/extra-expense validation, balances, zero sum,
+  settlements, `Expense.HiddenFrom`.
+- **Store**: migrations, member CRUD, case-insensitive email, valid/expired/
+  deleted sessions, Keycloak linking by subject and by email, inactive member,
+  expense CRUD with shares in a transaction, gift visibility and viewer
+  filtering, missing `status` column, gift idea CRUD and recipient visibility,
+  meal tree, cascade and reordering.
+- **HTTP**: `/me`, members, gifts, extra expenses, gift ideas, summary,
+  days/meals/dishes, validation, last-admin protection, visibility rules, JSON
+  404 on unknown API routes.
+- **Front end**: Vitest on money helpers, splitting, member and gift sorting,
+  accent-insensitive search; `vue-tsc` in strict mode; Vite build.
+- **CI**: GitHub Actions runs Go vet/test/lint and the front-end
+  tests/typecheck/build.
+- **Manual**: `make dev` without Keycloak, then
+  `make keycloak-up && make dev-oidc` with alice/bob login, adding a member, a
+  hidden gift, an extra expense, the summary, meals, archiving and logout.
 
 ## 15. Roadmap
 
-| Lot | Contenu | État |
+| Batch | Content | Status |
 |---|---|---|
-| M0 | socle Go, config, SQLite, migrations, SPA embarquée | fait |
-| M1 | auth Keycloak BFF, sessions, CSRF, `/me`, mode dev | fait |
-| M2 | CRUD Famille, règles admin/archivage | fait |
-| M3 | thème Noël, shell, navigation, placeholders, tests | fait |
-| M4 | Cadeaux : API + UI | fait |
-| M5 | Frais annexes : API + UI | fait |
-| M6 | Récapitulatif : API + UI | fait |
-| M7 | Repas : API + UI | fait |
-| M8 | finitions, CI, tests front, déploiement | fait (E2E Keycloak à rejouer avec Docker) |
-| M9 | idées cadeaux, tri des cadeaux, recherche de membres | fait |
+| M0 | Go foundation, config, SQLite, migrations, embedded SPA | done |
+| M1 | Keycloak BFF auth, sessions, CSRF, `/me`, dev mode | done |
+| M2 | Family CRUD, admin/archiving rules | done |
+| M3 | Christmas theme, shell, navigation, placeholders, tests | done |
+| M4 | Gifts: API + UI | done |
+| M5 | Extra expenses: API + UI | done |
+| M6 | Summary: API + UI | done |
+| M7 | Meals: API + UI | done |
+| M8 | polish, CI, front tests, deployment | done (Keycloak E2E to replay with Docker) |
+| M9 | gift ideas, gift sorting, member search | done |
 
-## 16. Hors périmètre et évolutions
+## 16. Out of scope and evolutions
 
-- **Multi-années** : ajouter `seasons(id, label, year, closed_at)` et
-  `season_id` sur `expenses`, `meal_days` ; migrer les données existantes vers
-  « Noël courant ».
-- **Dépenses liées aux repas** : ajouter `meal_id` facultatif sur `expenses`.
-- **Export** : CSV/PDF du récapitulatif.
-- **Notifications** : rappel des plats non assignés, des soldes non réglés.
-- **Pièces jointes** : photos de cadeaux ou de recettes (stockage local).
-- **Rôles plus fins** : lecture seule, invités sans compte.
-- **Plusieurs familles** : `families` + `family_id` partout, hors cible.
+- **Multi-year**: add `seasons(id, label, year, closed_at)` and `season_id` on
+  `expenses`, `meal_days`; migrate existing data to the "current Christmas".
+- **Expenses linked to meals**: add an optional `meal_id` on `expenses`.
+- **Export**: CSV/PDF of the summary.
+- **Notifications**: reminder for unassigned dishes and unsettled balances.
+- **Attachments**: photos of gifts or recipes (local storage).
+- **Finer roles**: read-only, guests without an account.
+- **Multiple families**: `families` + `family_id` everywhere, out of target.
 
-## 17. Points ouverts
+## 17. Open points
 
-- **Suppression** : décidé — tout membre authentifié peut supprimer un cadeau
-  ou un frais (D9). Une restriction au créateur ou aux admins pourra être
-  ajoutée si l'usage le justifie.
-- **Mode « Noël clôturé » en lecture seule** : reporté avec le multi-années.
-- **Lien direct « ajouter ce repas aux frais annexes »** : reporté ; les achats
-  se saisissent dans l'onglet Frais annexes.
+- **Deletion**: decided — any authenticated member can delete a gift or an
+  extra expense (D9). A restriction to the creator or admins could be added
+  if usage justifies it.
+- **Read-only "closed Christmas" mode**: postponed with multi-year support.
+- **Direct "add this meal to extra expenses" link**: postponed; purchases are
+  entered in the Extra expenses tab.

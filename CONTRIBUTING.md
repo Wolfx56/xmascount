@@ -1,70 +1,70 @@
-# Contribuer à Xmascount
+# Contributing to Xmascount
 
-Merci de votre intérêt ! Ce projet est personnel mais les contributions
-(rapports de bugs, correctifs, documentation) sont bienvenues. En participant,
-vous acceptez le [code de conduite](CODE_OF_CONDUCT.md).
+Thank you for your interest! This project is personal, but contributions
+(bug reports, fixes, documentation) are welcome. By participating, you agree
+to the [code of conduct](CODE_OF_CONDUCT.md).
 
-## Prérequis
+## Prerequisites
 
 - Go 1.26+
-- Node 24 (ou 22.12+) et pnpm 10+
-- Docker, uniquement pour le parcours Keycloak
+- Node 24 (or 22.12+) and pnpm 10+
+- Docker, only for the Keycloak flow
 
-## Installation
+## Setup
 
 ```bash
-make env      # crée .env depuis .env.example
-make deps     # dépendances Go + front
-make dev      # Go :8080 + Vite :5173, sans Keycloak
+make env      # creates .env from .env.example
+make deps     # Go + front-end dependencies
+make dev      # Go :8080 + Vite :5173, without Keycloak
 ```
 
-Pour tester l'authentification réelle :
+To test real authentication:
 
 ```bash
 make keycloak-up
 make dev-oidc
 ```
 
-Les comptes `alice`/`bob` et le secret du client Keycloak sont réservés au
-développement local.
+The `alice`/`bob` accounts and the Keycloak client secret are reserved for
+local development.
 
 ## Tests
 
 ```bash
-make test     # go vet + tests Go + Vitest + vue-tsc
+make test     # go vet + Go tests + Vitest + vue-tsc
 make lint     # golangci-lint
-make build    # binaire avec le front embarqué
+make build    # binary with the embedded front end
 ```
 
-`make test` doit passer avant toute pull request. La CI exécute les mêmes
-vérifications, plus `make lint`.
+`make test` must pass before any pull request. CI runs the same checks,
+plus `make lint`.
 
 ## Conventions
 
-- **Montants** : centimes entiers (`int64`), jamais de `float`. La conversion
-  en euros n'a lieu qu'à l'affichage.
-- **Répartition** : préserver `Σ parts = montant` et `Σ soldes = 0` ; ajouter
-  un test pour tout nouveau cas financier.
-- **Base** : SQLite uniquement, pas d'ORM. Toute migration est additive
-  (`000N_*.sql`), ne jamais modifier une migration déjà appliquée.
-- **Go** : `gofmt`, `go vet`, erreurs de store sentinelles, écritures
-  multi-tables en transaction.
-- **Front** : `<script setup lang="ts">`, TypeScript strict, mobile-first,
-  accessibilité (labels, focus visible, contrastes AA).
-- **Langues** : libellés de l'interface en français, code et commentaires en
-  anglais.
-- **Documentation** : mettre à jour `README.md`, `doc/specification.md` et
-  `DECISIONS.md` si le comportement change.
-- **Données personnelles** : aucun nom, montant, export de base ou capture
-  réelle dans les tests, la documentation ou les issues.
+- **Amounts**: integer cents (`int64`), never `float`. Conversion to euros
+  happens only at display time.
+- **Splitting**: preserve `Σ shares = amount` and `Σ balances = 0`; add a
+  test for every new financial case.
+- **Database**: SQLite only, no ORM. Every migration is additive
+  (`000N_*.sql`); never modify an already applied migration.
+- **Go**: `gofmt`, `go vet`, sentinel store errors, multi-table writes in a
+  transaction.
+- **Front end**: `<script setup lang="ts">`, strict TypeScript, mobile-first,
+  accessibility (labels, visible focus, AA contrast).
+- **Languages**: interface labels in French; code, comments, documentation and
+  tooling in English.
+- **Documentation**: update `README.md`, `doc/specification.md` and
+  `DECISIONS.md` when behavior changes.
+- **Personal data**: no real name, amount, database export or screenshot in
+  tests, documentation or issues.
 
 ## Pull requests
 
-1. Une PR par sujet, avec un titre clair.
-2. Décrire le problème, la solution et les tests ajoutés.
-3. Cocher la checklist du template de PR.
-4. Les commits suivent le style `type: description` (`feat:`, `fix:`,
+1. One PR per topic, with a clear title.
+2. Describe the problem, the solution and the tests added.
+3. Tick the checklist in the PR template.
+4. Commits follow the `type: description` style (`feat:`, `fix:`,
    `docs:`, `test:`, `ci:`, `chore:`).
 
-Pour les failles de sécurité, ne pas ouvrir de PR publique : voir
+For security vulnerabilities, do not open a public PR: see
 [`SECURITY.md`](SECURITY.md).
