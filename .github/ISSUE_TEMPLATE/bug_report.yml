@@ -1,0 +1,60 @@
+name: Signaler un bug
+description: Signaler un comportement inattendu de l'application
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de ne pas inclure de données réelles (noms, montants, captures de
+        la base). Pour une faille de sécurité, n'ouvrez pas d'issue publique :
+        utilisez le [signalement privé](../security/advisories/new).
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Que s'est-il passé, et qu'attendiez-vous ?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes de reproduction
+      placeholder: |
+        1. Aller sur ...
+        2. Cliquer sur ...
+        3. Observer ...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Sortie de `git describe --tags`, tag de l'image Docker ou commit.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: auth
+    attributes:
+      label: Mode d'authentification
+      options:
+        - none (développement)
+        - oidc (Keycloak)
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environnement
+      description: OS, navigateur, exécution (binaire, Docker, `make dev`).
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs ou captures
+      description: Sans secret, token ni donnée personnelle.

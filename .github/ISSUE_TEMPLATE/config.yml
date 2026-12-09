@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Vulnérabilité de sécurité
+    url: https://github.com/Wolfx56/xmascount/security/advisories/new
+    about: Ne pas ouvrir d'issue publique pour une faille ; utiliser le signalement privé.
+  - name: Documentation
+    url: https://github.com/Wolfx56/xmascount/blob/main/doc/specification.md
+    about: Spécification fonctionnelle et technique complète.
+  - name: Contribuer
+    url: https://github.com/Wolfx56/xmascount/blob/main/CONTRIBUTING.md
+    about: Prérequis, tests et conventions du projet.
