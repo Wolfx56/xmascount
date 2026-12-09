@@ -223,9 +223,6 @@ func ValidateExpense(expense Expense) error {
 			if id <= 0 || recipientSet[id] {
 				return fmt.Errorf("les destinataires doivent être des membres distincts")
 			}
-			if payerSet[id] {
-				return fmt.Errorf("un destinataire masqué ne peut pas être payeur")
-			}
 			recipientSet[id] = true
 		}
 		if expense.RecipientMemberID != nil && *expense.RecipientMemberID > 0 &&
@@ -265,17 +262,6 @@ func ValidateExpense(expense Expense) error {
 			return fmt.Errorf("une part ne peut pas être négative")
 		}
 		seen[share.MemberID] = true
-		if expense.Kind == KindGift {
-			recipientIDs := expense.RecipientMemberIDs
-			if len(recipientIDs) == 0 && expense.RecipientMemberID != nil {
-				recipientIDs = []int64{*expense.RecipientMemberID}
-			}
-			for _, recipientID := range recipientIDs {
-				if recipientID == share.MemberID {
-					return fmt.Errorf("un destinataire masqué ne peut pas participer au financement")
-				}
-			}
-		}
 		total += share.ShareCents
 	}
 	if total != expense.AmountCents {

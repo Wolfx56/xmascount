@@ -161,11 +161,14 @@ casser ; la CI rend la régression visible avant déploiement.
 l'onglet Cadeaux et du détail du récap pour ces membres. Les soldes, totaux et
 règlements restent globaux et exacts.
 
-**Règles** : un membre masqué ne peut être ni payeur ni participant, et
-l'utilisateur qui édite ne peut pas se masquer lui-même. Le destinataire peut
-être masqué (surprise). Aucun bypass administrateur. `GET /gifts` filtre par
-viewer, `PATCH`/`DELETE` renvoient `404` si le cadeau est masqué, et le récap
-expose `hasHiddenGifts`.
+**Règles** : un membre explicitement masqué ne peut être ni payeur ni
+participant, et l'utilisateur qui édite ne peut pas s'ajouter lui-même aux
+masquages explicites. Le destinataire est masqué automatiquement s'il n'est pas
+payeur ou participant ; un destinataire impliqué voit le cadeau, y compris s'il
+l'achète pour lui-même. L'éditeur ne peut se choisir comme destinataire que
+s'il est impliqué dans le financement. Aucun bypass administrateur.
+`GET /gifts` filtre par viewer, `PATCH`/`DELETE` renvoient `404` si le cadeau
+est masqué, et le récap expose `hasHiddenGifts`.
 
 **Conséquence assumée** : la personne masquée voit des soldes globaux qui
 incluent le cadeau, sans titre ni prix individuel. Cette règle protège
@@ -234,10 +237,11 @@ le plus petit. Les contributions enregistrées restent en centimes et leur
 somme vaut exactement le montant.
 
 **Destinataires** : un cadeau peut être destiné à plusieurs membres ou à un
-nom libre unique. Chaque destinataire membre est masqué automatiquement du
-cadeau et ne peut pas en être payeur ou participant. Pour les anciennes
-dépenses déjà enregistrées avec cette combinaison, le destinataire conserve sa
-visibilité afin de ne pas cacher un rôle financier existant. La migration 0005
+nom libre unique. Chaque destinataire membre qui n'est pas financièrement
+impliqué est masqué automatiquement. Un destinataire peut aussi payer ou
+participer, notamment pour acheter un cadeau pour soi ; il voit alors le
+cadeau. L'éditeur qui se choisit comme destinataire doit être impliqué pour ne
+pas créer un cadeau qui lui serait immédiatement masqué. La migration 0005
 ajoute les relations `expense_payers` et `expense_recipients` sans modifier les
 migrations précédentes ; elle reprend les payeurs et destinataires déjà
 enregistrés.

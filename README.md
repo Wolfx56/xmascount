@@ -17,7 +17,8 @@ interface aux couleurs de Noël.
 - **Famille** — membres, rôles, liaison Keycloak, archivage.
 
 > État actuel : les six onglets sont fonctionnels, avec répartition égale ou
-> personnalisée, cadeaux masqués pour préserver les surprises, idées cadeaux
+> personnalisée, cadeaux masqués pour préserver les surprises (un destinataire
+> qui paie ou participe peut acheter pour soi), idées cadeaux
 > secrètes pour leur destinataire, calcul des soldes en centimes, planning des
 > repas, tests Go et Vitest, CI GitHub Actions. Voir
 > [`doc/specification.md`](doc/specification.md).
@@ -139,6 +140,26 @@ La base est un fichier SQLite (`XMAS_DB`, par défaut
 Pour sauvegarder : arrêter l'application puis copier le fichier, ou utiliser
 `sqlite3 data/xmascount.db ".backup 'sauvegarde.db'"`. Avec Docker, le volume
 `xmascount-data` contient `/data`.
+
+## Conversion des comptes de foyer
+
+Le script `scripts/ops/split_household_members.py` convertit les anciens
+comptes `IsaPat`, `Flore & Florent` et `Solène & Nathan` en membres individuels.
+Il partage payeurs et parts des cadeaux et frais annexes à 50/50, développe
+destinataires et masquages, puis archive les comptes de foyer. Le mode par
+défaut est un dry-run non destructif :
+
+```bash
+python3 scripts/ops/split_household_members.py /chemin/vers/xmascount.db
+```
+
+Pour appliquer, arrêter l'application et ajouter `--apply`. Le script crée
+d'abord une sauvegarde cohérente SQLite à côté de la base, puis vérifie les
+sommes des contributions, parts et soldes avant de valider la transaction :
+
+```bash
+python3 scripts/ops/split_household_members.py /chemin/vers/xmascount.db --apply
+```
 
 ## Sécurité
 

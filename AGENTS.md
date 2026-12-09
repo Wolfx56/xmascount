@@ -31,10 +31,12 @@ consignée dans [`DECISIONS.md`](DECISIONS.md).
   Ajouter `0006_*.sql` (les migrations 0001–0005 existent).
 - **Masquage des cadeaux** : liste noire `expense_hidden_members` et
   destinataires dans `expense_recipients`, uniquement pour `kind='gift'`. Les
-  destinataires sont masqués automatiquement ; un membre masqué ne peut être ni
-  payeur ni participant ; l'éditeur ne peut pas se masquer. Aucun bypass admin.
-  Les soldes, totaux et règlements du récap restent globaux, seul le détail
-  visible est filtré.
+  destinataires sont masqués automatiquement sauf s'ils sont payeur ou
+  participant (achat pour soi permis). L'éditeur qui se choisit comme
+  destinataire doit aussi être impliqué afin de ne pas se masquer lui-même.
+  Un membre explicitement masqué ne peut être ni payeur ni participant ; aucun
+  bypass admin. Les soldes, totaux et règlements du récap restent globaux, seul
+  le détail visible est filtré.
 - **Comptes communs** : une dépense peut avoir un ou deux payeurs. Deux payeurs
   avancent chacun exactement la moitié, avec le centime impair au plus petit
   identifiant ; le domaine conserve les contributions en centimes et vérifie

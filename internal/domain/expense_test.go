@@ -152,8 +152,17 @@ func TestValidateExpenseGift(t *testing.T) {
 		t.Fatalf("multiple recipients rejected: %v", err)
 	}
 	multipleRecipients.Shares = []Share{{MemberID: 2, ShareCents: 2499}}
-	if err := ValidateExpense(multipleRecipients); err == nil {
-		t.Fatal("hidden recipient must not participate in the gift")
+	if err := ValidateExpense(multipleRecipients); err != nil {
+		t.Fatalf("recipient participating in the gift rejected: %v", err)
+	}
+
+	selfGift := validGift()
+	selfGift.PayerID = 2
+	selfGift.RecipientMemberID = &selfGift.PayerID
+	selfGift.RecipientMemberIDs = []int64{2}
+	selfGift.Shares = []Share{{MemberID: 2, ShareCents: selfGift.AmountCents}}
+	if err := ValidateExpense(selfGift); err != nil {
+		t.Fatalf("gift bought for oneself rejected: %v", err)
 	}
 
 	badURL := validGift()
@@ -191,5 +200,14 @@ func TestExpenseHiddenFrom(t *testing.T) {
 	}
 	if !expense.HiddenFrom(2) {
 		t.Fatal("gift should be hidden from its recipient")
+	}
+	expense.PayerIDs = []int64{2}
+	if expense.HiddenFrom(2) {
+		t.Fatal("recipient who paid for the gift should see it")
+	}
+	expense.PayerIDs = nil
+	expense.Shares = []Share{{MemberID: 2, ShareCents: expense.AmountCents}}
+	if expense.HiddenFrom(2) {
+		t.Fatal("recipient participating in the gift should see it")
 	}
 }
