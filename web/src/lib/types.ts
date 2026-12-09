@@ -29,16 +29,24 @@ export interface Share {
   shareCents: number
 }
 
+export interface PayerContribution {
+  memberId: number
+  paidCents: number
+}
+
 export interface Expense {
   id: number
   kind: ExpenseKind
   title: string
   amountCents: number
   payerId: number
+  payerIds: number[]
+  payerContributions: PayerContribution[]
   spentOn: string
   category?: ExpenseCategory
   notes?: string
   recipientMemberId?: number | null
+  recipientMemberIds: number[]
   recipientName?: string
   url?: string
   hiddenFromMemberIds?: number[]
@@ -51,6 +59,30 @@ export interface GiftsResponse {
 
 export interface ExpensesResponse {
   expenses: Expense[]
+}
+
+export interface GiftIdea {
+  id: number
+  title: string
+  url?: string
+  notes?: string
+  recipientMemberId?: number | null
+  recipientName?: string
+  createdByMemberId?: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface GiftIdeasResponse {
+  ideas: GiftIdea[]
+}
+
+export interface GiftIdeaPayload {
+  title: string
+  url: string
+  notes: string
+  recipientMemberId?: number | null
+  recipientName?: string
 }
 
 export interface SplitEqual {

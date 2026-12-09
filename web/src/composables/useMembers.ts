@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 
 import { api } from '@/lib/api'
+import { sortMembers } from '@/lib/members'
 import type { Member, MembersResponse } from '@/lib/types'
 
 export function useMembers() {
@@ -17,7 +18,7 @@ export function useMembers() {
     inFlight = (async () => {
       try {
         const data = await api.get<MembersResponse>('/members')
-        members.value = data.members
+        members.value = sortMembers(data.members)
         error.value = null
       } catch (err) {
         error.value = err instanceof Error ? err.message : 'Impossible de charger les membres.'

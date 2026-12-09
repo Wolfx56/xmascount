@@ -54,6 +54,7 @@ import {
 } from '@/components/ui/table'
 import { ApiError, api } from '@/lib/api'
 import { initials, textColorFor } from '@/lib/format'
+import { filterMembers, sortMembers } from '@/lib/members'
 import type { Member, MembersResponse, Role } from '@/lib/types'
 import { useSessionStore } from '@/stores/session'
 
@@ -65,6 +66,7 @@ const palette = ['#9E1B32', '#14532D', '#C9A227', '#7C3AED', '#0F766E', '#B45309
 const members = ref<Member[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
+const memberSearch = ref('')
 
 const dialogOpen = ref(false)
 const editing = ref<Member | null>(null)
@@ -86,6 +88,8 @@ const adminCount = computed(
 const linkedCount = computed(
   () => members.value.filter((member) => member.active && member.keycloakLinked).length,
 )
+const sortedMembers = computed(() => sortMembers(members.value))
+const visibleMembers = computed(() => filterMembers(sortedMembers.value, memberSearch.value))
 
 onMounted(loadMembers)
 
@@ -263,8 +267,22 @@ function notifyError(err: unknown) {
     <Button variant="outline" @click="loadMembers">Réessayer</Button>
   </div>
 
-  <div v-else class="christmas-card overflow-x-auto">
-    <Table>
+  <div v-else class="grid gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <Input
+        v-model="memberSearch"
+        type="search"
+        placeholder="Rechercher un membre…"
+        class="sm:max-w-xs"
+        aria-label="Rechercher un membre"
+      />
+      <p v-if="memberSearch" class="text-sm text-muted-foreground">
+        {{ visibleMembers.length }} sur {{ members.length }}
+      </p>
+    </div>
+
+    <div class="christmas-card overflow-x-auto">
+      <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Membre</TableHead>
@@ -277,7 +295,7 @@ function notifyError(err: unknown) {
       </TableHeader>
       <TableBody>
         <TableRow
-          v-for="member in members"
+          v-for="member in visibleMembers"
           :key="member.id"
           :class="!member.active ? 'opacity-60' : ''"
         >
@@ -349,13 +367,19 @@ function notifyError(err: unknown) {
           </TableCell>
         </TableRow>
 
-        <TableRow v-if="members.length === 0">
+        <TableRow v-if="visibleMembers.length === 0">
           <TableCell colspan="6" class="py-10 text-center text-sm text-muted-foreground">
-            Aucun membre pour le moment. Ajoutez la première personne de la famille.
+            <template v-if="memberSearch">
+              Aucun membre ne correspond à « {{ memberSearch }} ».
+            </template>
+            <template v-else>
+              Aucun membre pour le moment. Ajoutez la première personne de la famille.
+            </template>
           </TableCell>
         </TableRow>
       </TableBody>
     </Table>
+    </div>
   </div>
 
   <Dialog v-model:open="dialogOpen">

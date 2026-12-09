@@ -14,15 +14,9 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError, api } from '@/lib/api'
+import MemberCombobox from '@/components/common/MemberCombobox.vue'
 import type { Meal, MealDay, MealItem, Member } from '@/lib/types'
 
 const props = defineProps<{
@@ -46,7 +40,7 @@ const form = reactive({
   date: '',
   time: '',
   title: '',
-  memberId: '0',
+  memberId: null as number | null,
   note: '',
 })
 const saving = ref(false)
@@ -99,7 +93,7 @@ function resetForm() {
   form.date = props.day?.date ?? ''
   form.time = props.meal?.time ?? ''
   form.title = props.item?.title ?? ''
-  form.memberId = props.item?.memberId ? String(props.item.memberId) : '0'
+  form.memberId = props.item?.memberId ?? null
   form.note = props.item?.note ?? ''
   formError.value = null
 }
@@ -133,7 +127,7 @@ async function submit() {
     } else {
       const title = form.title.trim()
       if (!title) throw new Error('Le nom du plat est obligatoire.')
-      const memberId = form.memberId === '0' ? null : Number(form.memberId)
+      const memberId = form.memberId ?? null
       const payload = { title, memberId, note: form.note.trim() }
       if (editing.value && props.item) {
         await api.patch(`/meal-items/${props.item.id}`, {
@@ -204,17 +198,13 @@ async function submit() {
           </div>
           <div class="grid gap-2">
             <Label>Qui s’en occupe ?</Label>
-            <Select v-model="form.memberId">
-              <SelectTrigger class="w-full">
-                <SelectValue placeholder="Choisir un membre" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="0">Personne pour le moment</SelectItem>
-                <SelectItem v-for="member in memberOptions" :key="member.id" :value="String(member.id)">
-                  {{ member.name }}<span v-if="!member.active"> (archivé)</span>
-                </SelectItem>
-              </SelectContent>
-            </Select>
+            <MemberCombobox
+              v-model="form.memberId"
+              :members="memberOptions"
+              allow-empty
+              empty-label="Personne pour le moment"
+              placeholder="Rechercher un membre…"
+            />
           </div>
           <div class="grid gap-2">
             <Label for="meal-item-note">Note (optionnel)</Label>

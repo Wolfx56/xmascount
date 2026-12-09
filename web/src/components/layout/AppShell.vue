@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import {
   GiftIcon,
+  LightbulbIcon,
   LogOutIcon,
   MoonIcon,
   ReceiptTextIcon,
@@ -34,6 +35,7 @@ const { isDark, toggle } = useTheme()
 const navItems = computed(() => {
   const items = [
     { to: '/cadeaux', label: 'Cadeaux', icon: GiftIcon },
+    { to: '/idees', label: 'Idées', icon: LightbulbIcon },
     { to: '/frais', label: 'Frais annexes', icon: ReceiptTextIcon },
     { to: '/recap', label: 'Récap', icon: ScaleIcon },
     { to: '/repas', label: 'Repas', icon: UtensilsCrossedIcon },

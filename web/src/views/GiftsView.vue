@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { GiftIcon, PlusIcon, ScaleIcon, SparklesIcon, UsersIcon } from '@lucide/vue'
+import { GiftIcon, PlusIcon, ScaleIcon, SparklesIcon, UsersIcon, WalletIcon } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { RouterLink } from 'vue-router'
 
@@ -18,14 +18,26 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useExpenses } from '@/composables/useExpenses'
 import { useMembers } from '@/composables/useMembers'
 import { ApiError } from '@/lib/api'
 import { formatEuros } from '@/lib/format'
+import { filterGifts, sortGifts, type GiftSearchScope, type GiftSortMode } from '@/lib/gifts'
 import type { Expense } from '@/lib/types'
 
 const year = new Date().getFullYear()
+const sortMode = ref<GiftSortMode>('recipient')
+const search = ref('')
+const searchScope = ref<GiftSearchScope>('all')
 const dialogOpen = ref(false)
 const editing = ref<Expense | null>(null)
 const confirmOpen = ref(false)
@@ -60,6 +72,24 @@ const participantCount = computed(() => {
 const averagePerParticipant = computed(() =>
   participantCount.value > 0 ? Math.round(totalCents.value / participantCount.value) : 0,
 )
+const filteredExpenses = computed(() =>
+  filterGifts(expenses.value, members.value, search.value, searchScope.value),
+)
+const sortedExpenses = computed(() =>
+  sortGifts(filteredExpenses.value, members.value, sortMode.value),
+)
+const searchPlaceholder = computed(() => {
+  switch (searchScope.value) {
+    case 'title':
+      return 'Rechercher un titre…'
+    case 'recipient':
+      return 'Rechercher un destinataire…'
+    case 'payer':
+      return 'Rechercher un payeur…'
+    default:
+      return 'Rechercher un cadeau, un destinataire, un payeur…'
+  }
+})
 
 onMounted(loadAll)
 
@@ -201,16 +231,78 @@ function notifyError(err: unknown) {
     </Button>
   </div>
 
-  <div v-else class="grid gap-3 sm:grid-cols-2">
-    <ExpenseCard
-      v-for="gift in expenses"
-      :key="gift.id"
-      :expense="gift"
-      :members="members"
-      kind="gift"
-      @edit="openEdit"
-      @remove="askDelete"
-    />
+  <div v-else class="grid gap-3">
+    <div class="flex flex-wrap items-center gap-2">
+      <Input
+        v-model="search"
+        type="search"
+        :placeholder="searchPlaceholder"
+        class="sm:max-w-md"
+        aria-label="Rechercher un cadeau"
+      />
+      <Select v-model="searchScope">
+        <SelectTrigger class="w-[170px]" aria-label="Périmètre de recherche">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">Tout</SelectItem>
+          <SelectItem value="title">Titre</SelectItem>
+          <SelectItem value="recipient">Destinataire</SelectItem>
+          <SelectItem value="payer">Payeur</SelectItem>
+        </SelectContent>
+      </Select>
+      <p v-if="search" class="text-sm text-muted-foreground">
+        {{ sortedExpenses.length }} sur {{ expenses.length }}
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <p class="text-sm text-muted-foreground">Trier les cadeaux</p>
+      <div class="flex gap-1 rounded-lg bg-muted/60 p-1 ring-1 ring-border/60">
+        <Button
+          type="button"
+          size="xs"
+          :variant="sortMode === 'recipient' ? 'default' : 'ghost'"
+          :aria-pressed="sortMode === 'recipient'"
+          @click="sortMode = 'recipient'"
+        >
+          <UsersIcon class="size-3.5" />
+          Par destinataire
+        </Button>
+        <Button
+          type="button"
+          size="xs"
+          :variant="sortMode === 'payer' ? 'default' : 'ghost'"
+          :aria-pressed="sortMode === 'payer'"
+          @click="sortMode = 'payer'"
+        >
+          <WalletIcon class="size-3.5" />
+          Par payeur
+        </Button>
+      </div>
+    </div>
+
+    <div
+      v-if="sortedExpenses.length === 0"
+      class="christmas-card flex flex-col items-center gap-3 px-6 py-12 text-center"
+    >
+      <p class="text-sm text-muted-foreground">
+        Aucun cadeau ne correspond à « {{ search }} ».
+      </p>
+      <Button variant="outline" @click="search = ''">Effacer la recherche</Button>
+    </div>
+
+    <div v-else class="grid gap-3 sm:grid-cols-2">
+      <ExpenseCard
+        v-for="gift in sortedExpenses"
+        :key="gift.id"
+        :expense="gift"
+        :members="members"
+        kind="gift"
+        @edit="openEdit"
+        @remove="askDelete"
+      />
+    </div>
   </div>
 
   <ExpenseDialog

@@ -48,6 +48,12 @@ func New(st *store.Store, a *auth.Auth, logger *slog.Logger) *gin.Engine {
 	expenses.PATCH("/:id", updateExpense(st, logger, domain.KindExtra))
 	expenses.DELETE("/:id", deleteExpense(st, logger, domain.KindExtra))
 
+	giftIdeas := api.Group("/gift-ideas")
+	giftIdeas.GET("", listGiftIdeas(st))
+	giftIdeas.POST("", createGiftIdea(st, logger))
+	giftIdeas.PATCH("/:id", updateGiftIdea(st, logger))
+	giftIdeas.DELETE("/:id", deleteGiftIdea(st, logger))
+
 	api.GET("/recap", recapHandler(st))
 
 	mealDays := api.Group("/meal-days")

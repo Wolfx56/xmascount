@@ -45,11 +45,20 @@ import type {
 } from '@/lib/types'
 import { useSessionStore } from '@/stores/session'
 
+interface ExpensePreset {
+  title: string
+  url?: string
+  recipientMemberId?: number | null
+  recipientName?: string
+  hiddenFromMemberIds?: number[]
+}
+
 const props = defineProps<{
   open: boolean
   kind: 'gift' | 'extra'
   members: Member[]
   expense?: Expense | null
+  preset?: ExpensePreset | null
 }>()
 
 const emit = defineEmits<{
@@ -253,7 +262,10 @@ function resetForm() {
   formError.value = null
 
   const expense = props.expense
-  if (!expense) return
+  if (!expense) {
+    applyPreset()
+    return
+  }
 
   form.title = expense.title
   form.amount = formatCentsForInput(expense.amountCents)
@@ -277,6 +289,27 @@ function resetForm() {
 
   const equal = splitEqually(expense.amountCents, form.participantIds, expense.payerId)
   form.splitMode = sameShares(equal, expense.shares) ? 'equal' : 'custom'
+}
+
+function applyPreset() {
+  const preset = props.preset
+  if (!preset) return
+
+  form.title = preset.title
+  form.url = preset.url ?? ''
+  if (preset.recipientMemberId) {
+    form.recipientMode = 'member'
+    form.recipientMemberId = preset.recipientMemberId
+  } else if (preset.recipientName) {
+    form.recipientMode = 'text'
+    form.recipientName = preset.recipientName
+  }
+  if (preset.hiddenFromMemberIds?.length) {
+    form.hiddenMemberIds = preset.hiddenFromMemberIds.filter(
+      (id) => id !== currentMemberId.value,
+    )
+    form.visibilityMode = form.hiddenMemberIds.length > 0 ? 'hidden' : 'all'
+  }
 }
 
 function toggleParticipant(memberId: number) {

@@ -14,6 +14,12 @@ const router = createRouter({
       meta: { title: 'Cadeaux' },
     },
     {
+      path: '/idees',
+      name: 'ideas',
+      component: () => import('@/views/IdeasView.vue'),
+      meta: { title: 'Idées cadeaux' },
+    },
+    {
       path: '/frais',
       name: 'expenses',
       component: () => import('@/views/ExpensesView.vue'),
