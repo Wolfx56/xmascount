@@ -1,0 +1,89 @@
+// Package httpapi wires the Gin routes: JSON API, Keycloak auth endpoints and
+// the embedded single-page application.
+package httpapi
+
+import (
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/Wolfx56/xmascount/internal/auth"
+	"github.com/Wolfx56/xmascount/internal/store"
+	"github.com/Wolfx56/xmascount/web"
+)
+
+// New builds the HTTP router.
+func New(st *store.Store, a *auth.Auth, logger *slog.Logger) *gin.Engine {
+	r := gin.New()
+	r.Use(gin.Recovery(), requestLogger(logger), securityHeaders(), a.CSRF())
+
+	r.GET("/healthz", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+	a.Routes(r)
+
+	api := r.Group("/api/v1")
+	api.Use(a.Middleware())
+	api.GET("/me", meHandler(st))
+
+	members := api.Group("/members")
+	members.GET("", listMembers(st))
+	members.POST("", requireAdmin(), createMember(st, logger))
+	members.PATCH("/:id", requireAdmin(), updateMember(st, logger))
+	members.DELETE("/:id", requireAdmin(), archiveMember(st, logger))
+
+	ui := web.Handler()
+	r.NoRoute(func(c *gin.Context) {
+		path := c.Request.URL.Path
+		if path == "/api" || strings.HasPrefix(path, "/api/") || path == "/auth" || strings.HasPrefix(path, "/auth/") {
+			fail(c, http.StatusNotFound, "not_found", "Ressource introuvable.")
+			return
+		}
+		// Gin pre-sets the response status to 404 before calling NoRoute.
+		// Reset it so the SPA fallback serves index.html with a 200.
+		c.Status(http.StatusOK)
+		ui.ServeHTTP(c.Writer, c.Request)
+	})
+	return r
+}
+
+func requireAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !auth.UserFrom(c).IsAdmin {
+			fail(c, http.StatusForbidden, "forbidden", "Action réservée aux administrateurs.")
+			return
+		}
+		c.Next()
+	}
+}
+
+func requestLogger(logger *slog.Logger) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+		path := c.Request.URL.Path
+		level := slog.LevelInfo
+		if path == "/healthz" {
+			level = slog.LevelDebug
+		}
+		logger.Log(c.Request.Context(), level, "http request",
+			"method", c.Request.Method,
+			"path", path,
+			"status", c.Writer.Status(),
+			"duration", time.Since(start).String(),
+			"ip", c.ClientIP(),
+		)
+	}
+}
+
+func securityHeaders() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("X-Frame-Options", "DENY")
+		c.Header("Referrer-Policy", "same-origin")
+		c.Next()
+	}
+}

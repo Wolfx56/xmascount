@@ -1,0 +1,13 @@
+.git
+.github
+.idea
+.vscode
+.env
+data
+bin
+web/node_modules
+web/dist
+*.db
+*.db-wal
+*.db-shm
+.DS_Store

@@ -1,0 +1,194 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-heading: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-gold: var(--gold);
+  --color-gold-ink: var(--gold-ink);
+  --color-pine: var(--pine);
+  --color-cream: var(--cream);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --radius: 0.75rem;
+
+  --background: #fbf7ef;
+  --foreground: #2b1b17;
+  --card: #ffffff;
+  --card-foreground: #2b1b17;
+  --popover: #ffffff;
+  --popover-foreground: #2b1b17;
+  --primary: #9e1b32;
+  --primary-foreground: #fff8e7;
+  --secondary: #14532d;
+  --secondary-foreground: #f5e9d0;
+  --muted: #f1e6d4;
+  --muted-foreground: #6b5a4e;
+  --accent: #f4e7c6;
+  --accent-foreground: #5c4308;
+  --destructive: #b91c1c;
+  --border: #e6d3b3;
+  --input: #e6d3b3;
+  --ring: #c9a227;
+
+  --gold: #c9a227;
+  --gold-ink: #8a6d0b;
+  --pine: #14532d;
+  --cream: #fff8e7;
+
+  --chart-1: #9e1b32;
+  --chart-2: #14532d;
+  --chart-3: #c9a227;
+  --chart-4: #7c3aed;
+  --chart-5: #b45309;
+
+  --sidebar: #fbf7ef;
+  --sidebar-foreground: #2b1b17;
+  --sidebar-primary: #9e1b32;
+  --sidebar-primary-foreground: #fff8e7;
+  --sidebar-accent: #f4e7c6;
+  --sidebar-accent-foreground: #5c4308;
+  --sidebar-border: #e6d3b3;
+  --sidebar-ring: #c9a227;
+}
+
+.dark {
+  --background: #0e1712;
+  --foreground: #f6ebd8;
+  --card: #15221a;
+  --card-foreground: #f6ebd8;
+  --popover: #15221a;
+  --popover-foreground: #f6ebd8;
+  --primary: #d64550;
+  --primary-foreground: #1a0b0d;
+  --secondary: #2d6a4f;
+  --secondary-foreground: #f6ebd8;
+  --muted: #1c2b22;
+  --muted-foreground: #b9ab97;
+  --accent: #2c2416;
+  --accent-foreground: #e3c567;
+  --destructive: #f0716b;
+  --border: #2a3b31;
+  --input: #2a3b31;
+  --ring: #e3c567;
+
+  --gold: #e3c567;
+  --gold-ink: #e3c567;
+  --pine: #2d6a4f;
+  --cream: #f6ebd8;
+
+  --chart-1: #d64550;
+  --chart-2: #2d6a4f;
+  --chart-3: #e3c567;
+  --chart-4: #a78bfa;
+  --chart-5: #f59e0b;
+
+  --sidebar: #0e1712;
+  --sidebar-foreground: #f6ebd8;
+  --sidebar-primary: #d64550;
+  --sidebar-primary-foreground: #1a0b0d;
+  --sidebar-accent: #2c2416;
+  --sidebar-accent-foreground: #e3c567;
+  --sidebar-border: #2a3b31;
+  --sidebar-ring: #e3c567;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    min-height: 100vh;
+    background-image:
+      radial-gradient(60rem 40rem at 110% -10%, color-mix(in oklab, var(--gold) 12%, transparent), transparent 60%),
+      radial-gradient(50rem 35rem at -10% 110%, color-mix(in oklab, var(--pine) 10%, transparent), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--gold) 40%, transparent);
+  }
+}
+
+@layer components {
+  .christmas-card {
+    @apply rounded-2xl border border-border/80 bg-card/95 shadow-sm backdrop-blur;
+  }
+
+  .gold-rule {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  }
+
+  .frosted-header {
+    background-color: color-mix(in oklab, var(--background) 86%, transparent);
+    backdrop-filter: blur(14px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

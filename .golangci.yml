@@ -1,0 +1,10 @@
+version: "2"
+
+linters:
+  exclusions:
+    rules:
+      # The API returns French user-facing messages, which start with a
+      # capital letter by design.
+      - linters:
+          - staticcheck
+        text: "ST1005"
