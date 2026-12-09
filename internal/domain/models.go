@@ -45,29 +45,72 @@ func (m Member) IsAdmin() bool { return m.Role == RoleAdmin }
 
 // Expense is either a gift or an extra expense. Both feed the recap.
 type Expense struct {
-	ID                int64   `json:"id"`
-	Kind              string  `json:"kind"`
-	Title             string  `json:"title"`
-	AmountCents       int64   `json:"amountCents"`
-	PayerID           int64   `json:"payerId"`
-	SpentOn           string  `json:"spentOn"`
-	Category          string  `json:"category,omitempty"`
-	Notes             string  `json:"notes,omitempty"`
-	RecipientMemberID *int64  `json:"recipientMemberId,omitempty"`
-	RecipientName     string  `json:"recipientName,omitempty"`
-	URL               string  `json:"url,omitempty"`
-	HiddenFromIDs     []int64 `json:"hiddenFromMemberIds,omitempty"`
-	Shares            []Share `json:"shares"`
+	ID                 int64               `json:"id"`
+	Kind               string              `json:"kind"`
+	Title              string              `json:"title"`
+	AmountCents        int64               `json:"amountCents"`
+	PayerID            int64               `json:"payerId"`
+	PayerIDs           []int64             `json:"payerIds"`
+	PayerContributions []PayerContribution `json:"payerContributions"`
+	SpentOn            string              `json:"spentOn"`
+	Category           string              `json:"category,omitempty"`
+	Notes              string              `json:"notes,omitempty"`
+	RecipientMemberID  *int64              `json:"recipientMemberId,omitempty"`
+	RecipientMemberIDs []int64             `json:"recipientMemberIds"`
+	RecipientName      string              `json:"recipientName,omitempty"`
+	URL                string              `json:"url,omitempty"`
+	HiddenFromIDs      []int64             `json:"hiddenFromMemberIds,omitempty"`
+	Shares             []Share             `json:"shares"`
 }
 
-// HiddenFrom reports whether the gift is explicitly hidden from a member.
+// HiddenFrom reports whether the gift is hidden from a recipient or an
+// explicitly selected member.
 func (e Expense) HiddenFrom(memberID int64) bool {
+	for _, id := range e.RecipientMemberIDs {
+		if id == memberID && !e.MemberInvolved(memberID) {
+			return true
+		}
+	}
+	if e.RecipientMemberID != nil && *e.RecipientMemberID == memberID && !e.MemberInvolved(memberID) {
+		return true
+	}
 	for _, id := range e.HiddenFromIDs {
 		if id == memberID {
 			return true
 		}
 	}
 	return false
+}
+
+// MemberInvolved reports whether a member paid or participates in the expense.
+// This also preserves visibility of legacy gifts where the recipient was
+// already a payer or participant before recipient-based hiding was introduced.
+func (e Expense) MemberInvolved(memberID int64) bool {
+	if e.PayerID == memberID {
+		return true
+	}
+	for _, id := range e.PayerIDs {
+		if id == memberID {
+			return true
+		}
+	}
+	for _, contribution := range e.PayerContributions {
+		if contribution.MemberID == memberID {
+			return true
+		}
+	}
+	for _, share := range e.Shares {
+		if share.MemberID == memberID {
+			return true
+		}
+	}
+	return false
+}
+
+// PayerContribution records the amount advanced by one member.
+type PayerContribution struct {
+	MemberID  int64 `json:"memberId"`
+	PaidCents int64 `json:"paidCents"`
 }
 
 // Share is the amount a member owes for an expense.

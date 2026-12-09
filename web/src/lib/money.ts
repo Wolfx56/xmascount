@@ -1,4 +1,4 @@
-import type { Share } from './types'
+import type { PayerContribution, Share } from './types'
 
 /**
  * Parses a French euro input ("12", "12,5", "12,50", "12.50 €") into cents.
@@ -49,6 +49,31 @@ export function splitEqually(amountCents: number, participantIds: number[], paye
     const cents = base + (remainder > 0 ? 1 : 0)
     if (remainder > 0) remainder--
     return { memberId, shareCents: cents }
+  })
+}
+
+/**
+ * Splits the paid amount equally between one or two payers. For an odd cent,
+ * the lower member ID receives the remainder.
+ */
+export function splitPaymentEqually(amountCents: number, payerIds: number[]): PayerContribution[] {
+  const ids = [...payerIds].sort((a, b) => a - b)
+  if (
+    amountCents <= 0 ||
+    !Number.isSafeInteger(amountCents) ||
+    ids.length === 0 ||
+    ids.length > 2 ||
+    new Set(ids).size !== ids.length ||
+    ids.some((id) => id <= 0)
+  ) {
+    return []
+  }
+  const base = Math.floor(amountCents / ids.length)
+  let remainder = amountCents % ids.length
+  return ids.map((memberId) => {
+    const paidCents = base + (remainder > 0 ? 1 : 0)
+    remainder = Math.max(0, remainder - 1)
+    return { memberId, paidCents }
   })
 }
 

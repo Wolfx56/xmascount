@@ -39,7 +39,7 @@ func TestGiftCRUD(t *testing.T) {
 	rec := performJSON(t, r, http.MethodPost, "/api/v1/gifts", map[string]any{
 		"title": "Coffret thé", "amountCents": 2499, "payerId": 1, "spentOn": "2026-12-09",
 		"recipientMemberId": bobID,
-		"split":             map[string]any{"mode": "equal", "memberIds": []int64{1, bobID}},
+		"split":             map[string]any{"mode": "equal", "memberIds": []int64{1}},
 	})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create gift: %d %s", rec.Code, rec.Body.String())
@@ -55,7 +55,7 @@ func TestGiftCRUD(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &gift); err != nil {
 		t.Fatal(err)
 	}
-	if gift.ID == 0 || len(gift.Shares) != 2 {
+	if gift.ID == 0 || len(gift.Shares) != 1 {
 		t.Fatalf("gift = %+v", gift)
 	}
 	var total int64
@@ -131,14 +131,73 @@ func TestGiftValidation(t *testing.T) {
 	}
 }
 
+func TestGiftWithSharedPayersAndMultipleRecipients(t *testing.T) {
+	r, _ := newTestRouter(t)
+	bobID := createBob(t, r)
+	charlieResponse := performJSON(t, r, http.MethodPost, "/api/v1/members", map[string]any{
+		"name": "Charlie", "email": "charlie@example.com", "role": "member", "color": "#C9A227",
+	})
+	if charlieResponse.Code != http.StatusCreated {
+		t.Fatalf("create Charlie: %d %s", charlieResponse.Code, charlieResponse.Body.String())
+	}
+	charlieID := decodeCreatedID(t, charlieResponse.Body.Bytes())
+	danaResponse := performJSON(t, r, http.MethodPost, "/api/v1/members", map[string]any{
+		"name": "Dana", "email": "dana@example.com", "role": "member", "color": "#7C3AED",
+	})
+	if danaResponse.Code != http.StatusCreated {
+		t.Fatalf("create Dana: %d %s", danaResponse.Code, danaResponse.Body.String())
+	}
+	danaID := decodeCreatedID(t, danaResponse.Body.Bytes())
+
+	rec := performJSON(t, r, http.MethodPost, "/api/v1/gifts", map[string]any{
+		"title": "Cadeau commun", "amountCents": 1501, "payerId": 1,
+		"payerIds": []int64{1, danaID}, "spentOn": "2026-12-09",
+		"recipientMemberIds": []int64{bobID, charlieID},
+		"split": map[string]any{"mode": "custom", "shares": []map[string]any{
+			{"memberId": 1, "shareCents": 1501},
+		}},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create shared gift: %d %s", rec.Code, rec.Body.String())
+	}
+	var response struct {
+		PayerIDs []int64 `json:"payerIds"`
+		Payers   []struct {
+			MemberID  int64 `json:"memberId"`
+			PaidCents int64 `json:"paidCents"`
+		} `json:"payerContributions"`
+		Recipients []int64 `json:"recipientMemberIds"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.PayerIDs) != 2 || len(response.Payers) != 2 ||
+		response.Payers[0].MemberID != 1 || response.Payers[0].PaidCents != 751 ||
+		response.Payers[1].MemberID != danaID || response.Payers[1].PaidCents != 750 {
+		t.Fatalf("shared payer response = %+v", response)
+	}
+	if len(response.Recipients) != 2 || response.Recipients[0] != bobID || response.Recipients[1] != charlieID {
+		t.Fatalf("recipient response = %+v", response.Recipients)
+	}
+
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/gifts", map[string]any{
+		"title": "Destinataire dans les parts", "amountCents": 1000, "payerId": 1,
+		"recipientMemberIds": []int64{bobID, charlieID}, "spentOn": "2026-12-09",
+		"split": map[string]any{"mode": "equal", "memberIds": []int64{1, bobID}},
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("recipient as participant status = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestExpensesAndRecap(t *testing.T) {
 	r, _ := newTestRouter(t)
 	bobID := createBob(t, r)
 
 	rec := performJSON(t, r, http.MethodPost, "/api/v1/gifts", map[string]any{
 		"title": "Cadeau", "amountCents": 1000, "payerId": 1, "spentOn": "2026-12-09",
-		"recipientMemberId": bobID,
-		"split":             map[string]any{"mode": "equal", "memberIds": []int64{1, bobID}},
+		"recipientName": "Mamie",
+		"split":         map[string]any{"mode": "equal", "memberIds": []int64{1, bobID}},
 	})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("gift: %d %s", rec.Code, rec.Body.String())

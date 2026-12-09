@@ -21,6 +21,33 @@ func TestComputeEqualSharesPayerFirst(t *testing.T) {
 	}
 }
 
+func TestComputeEqualPayerContributions(t *testing.T) {
+	contributions, err := ComputeEqualPayerContributions(1501, []int64{2, 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []PayerContribution{
+		{MemberID: 1, PaidCents: 751},
+		{MemberID: 2, PaidCents: 750},
+	}
+	if len(contributions) != len(want) {
+		t.Fatalf("contributions = %+v, want %+v", contributions, want)
+	}
+	for i := range want {
+		if contributions[i] != want[i] {
+			t.Fatalf("contributions = %+v, want %+v", contributions, want)
+		}
+	}
+}
+
+func TestComputeEqualPayerContributionsRejectsInvalidPayers(t *testing.T) {
+	for _, ids := range [][]int64{nil, {1, 1}, {1, 2, 3}, {0}} {
+		if _, err := ComputeEqualPayerContributions(1000, ids); err == nil {
+			t.Fatalf("expected invalid payer list %v to be rejected", ids)
+		}
+	}
+}
+
 func TestComputeEqualSharesPayerOutside(t *testing.T) {
 	shares, err := ComputeEqualShares(10000, []int64{4, 2, 3}, 1)
 	if err != nil {
@@ -97,7 +124,7 @@ func validGift() Expense {
 	return Expense{
 		Kind: KindGift, Title: "Coffret thé", AmountCents: 2499, PayerID: 1,
 		SpentOn: "2026-12-09", RecipientMemberID: &recipient,
-		Shares: []Share{{MemberID: 1, ShareCents: 1250}, {MemberID: 2, ShareCents: 1249}},
+		Shares: []Share{{MemberID: 1, ShareCents: 2499}},
 	}
 }
 
@@ -116,6 +143,17 @@ func TestValidateExpenseGift(t *testing.T) {
 	noRecipient.RecipientMemberID = nil
 	if err := ValidateExpense(noRecipient); err == nil {
 		t.Fatal("missing recipient should be rejected")
+	}
+
+	multipleRecipients := validGift()
+	multipleRecipients.RecipientMemberIDs = []int64{2, 3}
+	multipleRecipients.Shares = []Share{{MemberID: 1, ShareCents: 2499}}
+	if err := ValidateExpense(multipleRecipients); err != nil {
+		t.Fatalf("multiple recipients rejected: %v", err)
+	}
+	multipleRecipients.Shares = []Share{{MemberID: 2, ShareCents: 2499}}
+	if err := ValidateExpense(multipleRecipients); err == nil {
+		t.Fatal("hidden recipient must not participate in the gift")
 	}
 
 	badURL := validGift()
@@ -151,7 +189,7 @@ func TestExpenseHiddenFrom(t *testing.T) {
 	if !expense.HiddenFrom(3) || !expense.HiddenFrom(5) {
 		t.Fatal("expected gift to be hidden")
 	}
-	if expense.HiddenFrom(2) {
-		t.Fatal("unexpected hidden gift")
+	if !expense.HiddenFrom(2) {
+		t.Fatal("gift should be hidden from its recipient")
 	}
 }

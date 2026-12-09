@@ -58,6 +58,28 @@ func TestComputeRecapPayerNotParticipant(t *testing.T) {
 	}
 }
 
+func TestComputeRecapSharedPayers(t *testing.T) {
+	members := []Member{testMember(1, "Alice"), testMember(2, "Bob"), testMember(3, "Chloé")}
+	expense := testExpense(1501, 1, map[int64]int64{3: 1501})
+	expense.PayerIDs = []int64{1, 2}
+
+	balances, transfers := ComputeRecap(members, []Expense{expense})
+	got := balanceMap(balances)
+	if got[1] != 751 || got[2] != 750 || got[3] != -1501 {
+		t.Fatalf("balances = %v, want Alice +751, Bob +750, Chloé -1501", got)
+	}
+	var sum int64
+	for _, balance := range balances {
+		sum += balance.BalanceCents
+	}
+	if sum != 0 {
+		t.Fatalf("balances sum = %d, want zero", sum)
+	}
+	if len(transfers) != 2 || transfers[0].AmountCents+transfers[1].AmountCents != 1501 {
+		t.Fatalf("transfers = %+v, want two transfers totaling 1501 cents", transfers)
+	}
+}
+
 func TestComputeRecapMultipleExpensesAndZeroSum(t *testing.T) {
 	members := []Member{
 		testMember(1, "Alice"),

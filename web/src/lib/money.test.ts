@@ -5,6 +5,7 @@ import {
   parseEuroToCents,
   sameShares,
   splitEqually,
+  splitPaymentEqually,
   sumShares,
 } from './money'
 
@@ -54,6 +55,24 @@ describe('splitEqually', () => {
 
   it('rejects an amount smaller than the number of participants', () => {
     expect(splitEqually(2, [1, 2, 3], 1)).toEqual([])
+  })
+})
+
+describe('splitPaymentEqually', () => {
+  it('splits shared payments evenly and gives an odd cent to the lower member ID', () => {
+    expect(splitPaymentEqually(1501, [2, 1])).toEqual([
+      { memberId: 1, paidCents: 751 },
+      { memberId: 2, paidCents: 750 },
+    ])
+  })
+
+  it('keeps a single payer responsible for the full amount', () => {
+    expect(splitPaymentEqually(1000, [2])).toEqual([{ memberId: 2, paidCents: 1000 }])
+  })
+
+  it('rejects duplicate or excessive payers', () => {
+    expect(splitPaymentEqually(1000, [1, 1])).toEqual([])
+    expect(splitPaymentEqually(1000, [1, 2, 3])).toEqual([])
   })
 })
 

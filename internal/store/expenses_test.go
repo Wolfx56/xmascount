@@ -36,12 +36,12 @@ func TestExpenseCRUD(t *testing.T) {
 	created, err := st.CreateExpense(ctx, domain.Expense{
 		Kind: domain.KindGift, Title: "Coffret thé", AmountCents: 2499, PayerID: alice.ID,
 		SpentOn: "2026-12-09", RecipientMemberID: &recipient,
-		Shares: []domain.Share{{MemberID: alice.ID, ShareCents: 1250}, {MemberID: bob.ID, ShareCents: 1249}},
+		Shares: []domain.Share{{MemberID: alice.ID, ShareCents: 2499}},
 	})
 	if err != nil {
 		t.Fatalf("CreateExpense: %v", err)
 	}
-	if created.ID == 0 || len(created.Shares) != 2 || created.RecipientMemberID == nil || *created.RecipientMemberID != bob.ID {
+	if created.ID == 0 || len(created.Shares) != 1 || created.RecipientMemberID == nil || *created.RecipientMemberID != bob.ID {
 		t.Fatalf("created = %+v", created)
 	}
 
@@ -127,7 +127,7 @@ func TestExpenseVisibility(t *testing.T) {
 	created, err := st.CreateExpense(ctx, domain.Expense{
 		Kind: domain.KindGift, Title: "Cadeau surprise", AmountCents: 2000, PayerID: alice.ID,
 		SpentOn: "2026-12-09", RecipientMemberID: &recipient, HiddenFromIDs: []int64{charlie.ID},
-		Shares: []domain.Share{{MemberID: alice.ID, ShareCents: 1000}, {MemberID: bob.ID, ShareCents: 1000}},
+		Shares: []domain.Share{{MemberID: alice.ID, ShareCents: 2000}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -140,6 +140,9 @@ func TestExpenseVisibility(t *testing.T) {
 	if err != nil || len(hidden) != 0 {
 		t.Fatalf("Charlie should not see the gift: %+v, %v", hidden, err)
 	}
+	if recipientView, err := st.ListExpenses(ctx, ExpenseFilter{Kind: domain.KindGift, ViewerID: bob.ID}); err != nil || len(recipientView) != 0 {
+		t.Fatalf("recipient should not see the gift: %+v, %v", recipientView, err)
+	}
 	visible, err := st.ListExpenses(ctx, ExpenseFilter{Kind: domain.KindGift, ViewerID: alice.ID})
 	if err != nil || len(visible) != 1 {
 		t.Fatalf("Alice should see the gift: %+v, %v", visible, err)
@@ -147,14 +150,50 @@ func TestExpenseVisibility(t *testing.T) {
 
 	if _, err := st.UpdateExpense(ctx, created.ID, domain.Expense{
 		Kind: domain.KindGift, Title: "Cadeau surprise", AmountCents: 2000, PayerID: alice.ID,
-		SpentOn: "2026-12-09", RecipientMemberID: &recipient,
-		Shares: []domain.Share{{MemberID: alice.ID, ShareCents: 1000}, {MemberID: bob.ID, ShareCents: 1000}},
+		SpentOn: "2026-12-09", RecipientName: "Mamie",
+		Shares: []domain.Share{{MemberID: alice.ID, ShareCents: 2000}},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	hiddenAgain, err := st.ListExpenses(ctx, ExpenseFilter{Kind: domain.KindGift, ViewerID: charlie.ID})
 	if err != nil || len(hiddenAgain) != 1 {
 		t.Fatalf("Charlie should see the gift after unhide: %+v, %v", hiddenAgain, err)
+	}
+}
+
+func TestExpenseSharedPayersAndMultipleRecipients(t *testing.T) {
+	ctx := context.Background()
+	st, alice, bob := expenseMembers(t)
+	charlie, err := st.CreateMember(ctx, domain.Member{Name: "Charlie", Role: domain.RoleMember, Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dana, err := st.CreateMember(ctx, domain.Member{Name: "Dana", Role: domain.RoleMember, Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := st.CreateExpense(ctx, domain.Expense{
+		Kind: domain.KindGift, Title: "Cadeau commun", AmountCents: 1501,
+		PayerID: alice.ID, PayerIDs: []int64{alice.ID, bob.ID},
+		SpentOn: "2026-12-09", RecipientMemberIDs: []int64{charlie.ID, dana.ID},
+		Shares: []domain.Share{{MemberID: alice.ID, ShareCents: 1501}},
+	})
+	if err != nil {
+		t.Fatalf("CreateExpense: %v", err)
+	}
+	if len(created.PayerContributions) != 2 ||
+		created.PayerContributions[0].MemberID != alice.ID || created.PayerContributions[0].PaidCents != 751 ||
+		created.PayerContributions[1].MemberID != bob.ID || created.PayerContributions[1].PaidCents != 750 {
+		t.Fatalf("payer contributions = %+v", created.PayerContributions)
+	}
+	if len(created.RecipientMemberIDs) != 2 || created.RecipientMemberIDs[0] != charlie.ID || created.RecipientMemberIDs[1] != dana.ID {
+		t.Fatalf("recipients = %+v", created.RecipientMemberIDs)
+	}
+	for _, viewerID := range []int64{charlie.ID, dana.ID} {
+		view, err := st.ListExpenses(ctx, ExpenseFilter{Kind: domain.KindGift, ViewerID: viewerID})
+		if err != nil || len(view) != 0 {
+			t.Fatalf("recipient %d should not see gift, got %+v, err %v", viewerID, view, err)
+		}
 	}
 }
 

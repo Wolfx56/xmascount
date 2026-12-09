@@ -123,6 +123,37 @@ func ResolveSplit(amountCents int64, split SplitInput, payerID int64) ([]Share, 
 	}
 }
 
+// ComputeEqualPayerContributions divides an expense equally between one or two
+// payers. If the amount has an odd cent, the lower member ID receives it.
+func ComputeEqualPayerContributions(amountCents int64, payerIDs []int64) ([]PayerContribution, error) {
+	if amountCents <= 0 {
+		return nil, fmt.Errorf("le montant doit être supérieur à zéro")
+	}
+	if len(payerIDs) == 0 || len(payerIDs) > 2 {
+		return nil, fmt.Errorf("sélectionnez un ou deux payeurs")
+	}
+	ids := append([]int64(nil), payerIDs...)
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	for i, id := range ids {
+		if id <= 0 || (i > 0 && ids[i-1] == id) {
+			return nil, fmt.Errorf("les payeurs doivent être des membres distincts")
+		}
+	}
+
+	base := amountCents / int64(len(ids))
+	remainder := amountCents % int64(len(ids))
+	contributions := make([]PayerContribution, 0, len(ids))
+	for _, id := range ids {
+		paid := base
+		if remainder > 0 {
+			paid++
+			remainder--
+		}
+		contributions = append(contributions, PayerContribution{MemberID: id, PaidCents: paid})
+	}
+	return contributions, nil
+}
+
 // ValidateExpense applies the business rules shared by gifts and extra expenses.
 func ValidateExpense(expense Expense) error {
 	if strings.TrimSpace(expense.Title) == "" {
@@ -134,8 +165,37 @@ func ValidateExpense(expense Expense) error {
 	if expense.AmountCents <= 0 {
 		return fmt.Errorf("le montant doit être supérieur à zéro")
 	}
-	if expense.PayerID <= 0 {
-		return fmt.Errorf("le payeur est obligatoire")
+	payerIDs := expense.PayerIDs
+	if len(payerIDs) == 0 && expense.PayerID > 0 {
+		payerIDs = []int64{expense.PayerID}
+	}
+	if len(payerIDs) == 0 || len(payerIDs) > 2 {
+		return fmt.Errorf("un ou deux payeurs sont requis")
+	}
+	payerSet := make(map[int64]bool, len(payerIDs))
+	for _, id := range payerIDs {
+		if id <= 0 || payerSet[id] {
+			return fmt.Errorf("les payeurs doivent être des membres distincts")
+		}
+		payerSet[id] = true
+	}
+	if expense.PayerID > 0 && !payerSet[expense.PayerID] {
+		return fmt.Errorf("le payeur principal doit faire partie des payeurs")
+	}
+	if len(expense.PayerContributions) > 0 {
+		var paidTotal int64
+		contributionIDs := make(map[int64]bool, len(expense.PayerContributions))
+		for _, contribution := range expense.PayerContributions {
+			if contribution.MemberID <= 0 || contributionIDs[contribution.MemberID] ||
+				!payerSet[contribution.MemberID] || contribution.PaidCents < 0 {
+				return fmt.Errorf("contribution de payeur invalide")
+			}
+			contributionIDs[contribution.MemberID] = true
+			paidTotal += contribution.PaidCents
+		}
+		if len(contributionIDs) != len(payerSet) || paidTotal != expense.AmountCents {
+			return fmt.Errorf("les contributions des payeurs doivent correspondre au montant")
+		}
 	}
 	if _, err := time.Parse("2006-01-02", expense.SpentOn); err != nil {
 		return fmt.Errorf("date invalide (format AAAA-MM-JJ attendu)")
@@ -146,13 +206,31 @@ func ValidateExpense(expense Expense) error {
 
 	switch expense.Kind {
 	case KindGift:
-		hasRecipientMember := expense.RecipientMemberID != nil && *expense.RecipientMemberID > 0
+		recipientIDs := expense.RecipientMemberIDs
+		if len(recipientIDs) == 0 && expense.RecipientMemberID != nil && *expense.RecipientMemberID > 0 {
+			recipientIDs = []int64{*expense.RecipientMemberID}
+		}
+		hasRecipientMember := len(recipientIDs) > 0
 		hasRecipientName := strings.TrimSpace(expense.RecipientName) != ""
 		if !hasRecipientMember && !hasRecipientName {
 			return fmt.Errorf("le destinataire est obligatoire")
 		}
 		if hasRecipientMember && hasRecipientName {
 			return fmt.Errorf("choisissez un membre ou un destinataire libre, pas les deux")
+		}
+		recipientSet := make(map[int64]bool, len(recipientIDs))
+		for _, id := range recipientIDs {
+			if id <= 0 || recipientSet[id] {
+				return fmt.Errorf("les destinataires doivent être des membres distincts")
+			}
+			if payerSet[id] {
+				return fmt.Errorf("un destinataire masqué ne peut pas être payeur")
+			}
+			recipientSet[id] = true
+		}
+		if expense.RecipientMemberID != nil && *expense.RecipientMemberID > 0 &&
+			!recipientSet[*expense.RecipientMemberID] {
+			return fmt.Errorf("le destinataire principal doit faire partie des destinataires")
 		}
 		if utf8.RuneCountInString(expense.RecipientName) > 120 {
 			return fmt.Errorf("le destinataire ne peut pas dépasser 120 caractères")
@@ -187,6 +265,17 @@ func ValidateExpense(expense Expense) error {
 			return fmt.Errorf("une part ne peut pas être négative")
 		}
 		seen[share.MemberID] = true
+		if expense.Kind == KindGift {
+			recipientIDs := expense.RecipientMemberIDs
+			if len(recipientIDs) == 0 && expense.RecipientMemberID != nil {
+				recipientIDs = []int64{*expense.RecipientMemberID}
+			}
+			for _, recipientID := range recipientIDs {
+				if recipientID == share.MemberID {
+					return fmt.Errorf("un destinataire masqué ne peut pas participer au financement")
+				}
+			}
+		}
 		total += share.ShareCents
 	}
 	if total != expense.AmountCents {

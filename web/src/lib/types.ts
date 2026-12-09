@@ -101,10 +101,12 @@ export interface ExpensePayload {
   title: string
   amountCents: number
   payerId: number
+  payerIds: number[]
   spentOn: string
   notes: string
   category?: ExpenseCategory
   recipientMemberId?: number | null
+  recipientMemberIds?: number[]
   recipientName?: string
   url?: string
   hiddenFromMemberIds?: number[]

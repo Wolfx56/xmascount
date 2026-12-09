@@ -27,13 +27,29 @@ const emit = defineEmits<{
 }>()
 
 const memberById = computed(() => new Map(props.members.map((member) => [member.id, member])))
-const payer = computed(() => memberById.value.get(props.expense.payerId))
-const recipient = computed(() => {
-  if (props.expense.recipientMemberId) {
-    return memberById.value.get(props.expense.recipientMemberId)?.name ?? 'Membre inconnu'
-  }
-  return props.expense.recipientName ?? ''
+const payers = computed(() => {
+  const contributions = props.expense.payerContributions?.length
+    ? props.expense.payerContributions
+    : [{ memberId: props.expense.payerId, paidCents: props.expense.amountCents }]
+  return contributions.map((contribution) => ({
+    ...contribution,
+    member: memberById.value.get(contribution.memberId),
+  }))
 })
+const recipientNames = computed(() => {
+  const recipientIDs = props.expense.recipientMemberIds?.length
+    ? props.expense.recipientMemberIds
+    : props.expense.recipientMemberId
+      ? [props.expense.recipientMemberId]
+      : []
+  if (recipientIDs.length > 0) {
+    return recipientIDs
+      .map((id) => memberById.value.get(id)?.name ?? 'Membre inconnu')
+      .sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }))
+  }
+  return props.expense.recipientName ? [props.expense.recipientName] : []
+})
+const recipient = computed(() => recipientNames.value.join(', '))
 const participants = computed(() =>
   props.expense.shares
     .map((share) => ({
@@ -45,7 +61,23 @@ const participants = computed(() =>
 const visibleParticipants = computed(() => participants.value.slice(0, 4))
 const extraParticipants = computed(() => Math.max(0, participants.value.length - 4))
 
-const hiddenIds = computed(() => props.expense.hiddenFromMemberIds ?? [])
+const autoHiddenRecipientIds = computed(() => {
+  const recipientIDs = props.expense.recipientMemberIds?.length
+    ? props.expense.recipientMemberIds
+    : props.expense.recipientMemberId
+      ? [props.expense.recipientMemberId]
+      : []
+  const payerIDs = props.expense.payerIds?.length ? props.expense.payerIds : [props.expense.payerId]
+  const involved = new Set([
+    ...payerIDs,
+    ...props.expense.shares.map((share) => share.memberId),
+  ])
+  return recipientIDs.filter((id) => !involved.has(id))
+})
+const hiddenIds = computed(() => [...new Set([
+  ...(props.expense.hiddenFromMemberIds ?? []),
+  ...autoHiddenRecipientIds.value,
+])])
 const hiddenCount = computed(() => hiddenIds.value.length)
 const hiddenNames = computed(() =>
   hiddenIds.value
@@ -53,9 +85,7 @@ const hiddenNames = computed(() =>
     .join(', '),
 )
 const isSurprise = computed(
-  () =>
-    Boolean(props.expense.recipientMemberId) &&
-    hiddenIds.value.includes(props.expense.recipientMemberId ?? 0),
+  () => autoHiddenRecipientIds.value.length > 0,
 )
 
 const categoryLabel: Record<string, string> = {
@@ -106,16 +136,25 @@ const categoryLabel: Record<string, string> = {
       </span>
       <span class="inline-flex items-center gap-1.5 text-muted-foreground">
         <span class="text-xs uppercase tracking-wide">Payé par</span>
-        <template v-if="payer">
-          <Avatar class="size-5">
-            <AvatarFallback
-              :style="{ backgroundColor: payer.color, color: textColorFor(payer.color) }"
-              class="text-[9px] font-semibold"
+        <template v-if="payers.length > 0">
+          <div class="flex -space-x-1.5">
+            <Avatar
+              v-for="payer in payers"
+              :key="payer.memberId"
+              class="size-5 ring-2 ring-card"
+              :title="`${payer.member?.name ?? 'Membre inconnu'} : ${formatEuros(payer.paidCents)}`"
             >
-              {{ initials(payer.name) }}
-            </AvatarFallback>
-          </Avatar>
-          <span class="font-medium text-foreground">{{ payer.name }}</span>
+              <AvatarFallback
+                :style="{ backgroundColor: payer.member?.color, color: textColorFor(payer.member?.color ?? '') }"
+                class="text-[9px] font-semibold"
+              >
+                {{ initials(payer.member?.name ?? '?') }}
+              </AvatarFallback>
+            </Avatar>
+          </div>
+          <span class="truncate font-medium text-foreground">
+            {{ payers.map((entry) => `${entry.member?.name ?? 'Membre inconnu'} (${formatEuros(entry.paidCents)})`).join(' + ') }}
+          </span>
         </template>
         <span v-else>—</span>
       </span>

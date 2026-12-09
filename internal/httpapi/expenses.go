@@ -21,10 +21,12 @@ type expenseRequest struct {
 	Title               string            `json:"title"`
 	AmountCents         int64             `json:"amountCents"`
 	PayerID             int64             `json:"payerId"`
+	PayerIDs            []int64           `json:"payerIds"`
 	SpentOn             string            `json:"spentOn"`
 	Notes               string            `json:"notes"`
 	Category            string            `json:"category"`
 	RecipientMemberID   *int64            `json:"recipientMemberId"`
+	RecipientMemberIDs  []int64           `json:"recipientMemberIds"`
 	RecipientName       string            `json:"recipientName"`
 	URL                 string            `json:"url"`
 	HiddenFromMemberIDs []int64           `json:"hiddenFromMemberIds"`
@@ -148,15 +150,39 @@ func prepareExpense(ctx context.Context, st *store.Store, kind string, req expen
 	for _, member := range members {
 		memberByID[member.ID] = member
 	}
-	if _, ok := memberByID[req.PayerID]; !ok {
-		return domain.Expense{}, invalidInput("member_not_found", "Le payeur sélectionné est introuvable.")
+	payerIDs := uniquePositiveIDs(req.PayerIDs)
+	if len(payerIDs) != len(req.PayerIDs) {
+		return domain.Expense{}, invalidInput("invalid_payers", "Les payeurs doivent être des membres distincts.")
+	}
+	if len(payerIDs) == 0 && req.PayerID > 0 {
+		payerIDs = []int64{req.PayerID}
+	}
+	if len(payerIDs) == 0 || len(payerIDs) > 2 {
+		return domain.Expense{}, invalidInput("invalid_payers", "Sélectionnez un ou deux payeurs.")
+	}
+	payerID := req.PayerID
+	if payerID == 0 {
+		payerID = payerIDs[0]
+	}
+	primaryIsPayer := false
+	for _, id := range payerIDs {
+		if _, ok := memberByID[id]; !ok {
+			return domain.Expense{}, invalidInput("member_not_found", "Un payeur sélectionné est introuvable.")
+		}
+		if id == payerID {
+			primaryIsPayer = true
+		}
+	}
+	if !primaryIsPayer {
+		return domain.Expense{}, invalidInput("invalid_payers", "Le payeur principal doit faire partie des payeurs sélectionnés.")
 	}
 
 	expense := domain.Expense{
 		Kind:        kind,
 		Title:       strings.TrimSpace(req.Title),
 		AmountCents: req.AmountCents,
-		PayerID:     req.PayerID,
+		PayerID:     payerID,
+		PayerIDs:    payerIDs,
 		SpentOn:     strings.TrimSpace(req.SpentOn),
 		Notes:       strings.TrimSpace(req.Notes),
 		Shares:      nil,
@@ -169,15 +195,37 @@ func prepareExpense(ctx context.Context, st *store.Store, kind string, req expen
 	case domain.KindGift:
 		expense.URL = strings.TrimSpace(req.URL)
 		expense.RecipientName = strings.TrimSpace(req.RecipientName)
-		if req.RecipientMemberID != nil && *req.RecipientMemberID > 0 {
+		recipientIDs := uniquePositiveIDs(req.RecipientMemberIDs)
+		if len(recipientIDs) != len(req.RecipientMemberIDs) {
+			return domain.Expense{}, invalidInput("invalid_recipient", "Les destinataires doivent être des membres distincts.")
+		}
+		if len(recipientIDs) == 0 && req.RecipientMemberID != nil && *req.RecipientMemberID > 0 {
+			recipientIDs = []int64{*req.RecipientMemberID}
+		}
+		if len(req.RecipientMemberIDs) > 0 && req.RecipientMemberID != nil && *req.RecipientMemberID > 0 {
+			found := false
+			for _, id := range recipientIDs {
+				if id == *req.RecipientMemberID {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return domain.Expense{}, invalidInput("invalid_recipient", "Le destinataire principal doit faire partie des destinataires sélectionnés.")
+			}
+		}
+		if len(recipientIDs) > 0 {
 			if expense.RecipientName != "" {
-				return domain.Expense{}, invalidInput("invalid_recipient", "Choisissez un membre ou un destinataire libre, pas les deux.")
+				return domain.Expense{}, invalidInput("invalid_recipient", "Choisissez des membres ou un destinataire libre, pas les deux.")
 			}
-			recipientID := *req.RecipientMemberID
-			if _, ok := memberByID[recipientID]; !ok {
-				return domain.Expense{}, invalidInput("member_not_found", "Le destinataire sélectionné est introuvable.")
+			for _, recipientID := range recipientIDs {
+				if _, ok := memberByID[recipientID]; !ok {
+					return domain.Expense{}, invalidInput("member_not_found", "Un destinataire sélectionné est introuvable.")
+				}
 			}
-			expense.RecipientMemberID = &recipientID
+			expense.RecipientMemberIDs = recipientIDs
+			primaryRecipient := recipientIDs[0]
+			expense.RecipientMemberID = &primaryRecipient
 		}
 	case domain.KindExtra:
 		expense.Category = strings.TrimSpace(req.Category)
@@ -203,11 +251,23 @@ func prepareExpense(ctx context.Context, st *store.Store, kind string, req expen
 	if len(hidden) > 0 && kind != domain.KindGift {
 		return domain.Expense{}, invalidInput("invalid_visibility", "La visibilité ne s'applique qu'aux cadeaux.")
 	}
-	if kind == domain.KindGift && len(hidden) > 0 {
-		involved := make(map[int64]bool, len(shares)+1)
-		involved[expense.PayerID] = true
+	if kind == domain.KindGift {
+		involved := make(map[int64]bool, len(shares)+len(payerIDs))
+		for _, id := range payerIDs {
+			involved[id] = true
+		}
 		for _, share := range shares {
 			involved[share.MemberID] = true
+		}
+		recipients := make(map[int64]bool, len(expense.RecipientMemberIDs))
+		for _, recipientID := range expense.RecipientMemberIDs {
+			recipients[recipientID] = true
+			if involved[recipientID] {
+				return domain.Expense{}, invalidInput("invalid_visibility", "Un destinataire masqué ne peut pas être payeur ni participer au financement.")
+			}
+			if viewerID > 0 && recipientID == viewerID {
+				return domain.Expense{}, invalidInput("invalid_visibility", "Vous ne pouvez pas enregistrer un cadeau qui vous est masqué.")
+			}
 		}
 		for _, memberID := range hidden {
 			if _, ok := memberByID[memberID]; !ok {
@@ -218,6 +278,9 @@ func prepareExpense(ctx context.Context, st *store.Store, kind string, req expen
 			}
 			if involved[memberID] {
 				return domain.Expense{}, invalidInput("invalid_visibility", "Le payeur et les participants voient toujours le cadeau.")
+			}
+			if recipients[memberID] {
+				continue
 			}
 		}
 		expense.HiddenFromIDs = hidden

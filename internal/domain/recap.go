@@ -18,8 +18,17 @@ func ComputeRecap(members []Member, expenses []Expense) ([]Balance, []Transfer) 
 	}
 
 	for _, e := range expenses {
-		paid[e.PayerID] += e.AmountCents
-		seen[e.PayerID] = true
+		contributions := e.PayerContributions
+		if len(contributions) == 0 && len(e.PayerIDs) > 0 {
+			contributions, _ = ComputeEqualPayerContributions(e.AmountCents, e.PayerIDs)
+		}
+		if len(contributions) == 0 {
+			contributions = []PayerContribution{{MemberID: e.PayerID, PaidCents: e.AmountCents}}
+		}
+		for _, contribution := range contributions {
+			paid[contribution.MemberID] += contribution.PaidCents
+			seen[contribution.MemberID] = true
+		}
 		for _, s := range e.Shares {
 			owed[s.MemberID] += s.ShareCents
 			seen[s.MemberID] = true
