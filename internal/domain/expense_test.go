@@ -1,0 +1,152 @@
+package domain
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestComputeEqualSharesPayerFirst(t *testing.T) {
+	shares, err := ComputeEqualShares(2499, []int64{2, 1}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(shares) != 2 {
+		t.Fatalf("shares = %+v", shares)
+	}
+	if shares[0].MemberID != 1 || shares[0].ShareCents != 1250 {
+		t.Fatalf("payer share = %+v, want 1250", shares[0])
+	}
+	if shares[1].MemberID != 2 || shares[1].ShareCents != 1249 {
+		t.Fatalf("other share = %+v, want 1249", shares[1])
+	}
+}
+
+func TestComputeEqualSharesPayerOutside(t *testing.T) {
+	shares, err := ComputeEqualShares(10000, []int64{4, 2, 3}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Share{
+		{MemberID: 2, ShareCents: 3334},
+		{MemberID: 3, ShareCents: 3333},
+		{MemberID: 4, ShareCents: 3333},
+	}
+	for i := range want {
+		if shares[i] != want[i] {
+			t.Fatalf("shares = %+v, want %+v", shares, want)
+		}
+	}
+}
+
+func TestComputeEqualSharesDeduplicates(t *testing.T) {
+	shares, err := ComputeEqualShares(100, []int64{1, 1, 2}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(shares) != 2 {
+		t.Fatalf("shares = %+v", shares)
+	}
+}
+
+func TestComputeEqualSharesRejectsTooSmallAmount(t *testing.T) {
+	if _, err := ComputeEqualShares(2, []int64{1, 2, 3}, 1); err == nil {
+		t.Fatal("expected an error")
+	}
+}
+
+func TestValidateCustomShares(t *testing.T) {
+	shares, err := ValidateCustomShares(1000, []Share{{MemberID: 2, ShareCents: 400}, {MemberID: 1, ShareCents: 600}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shares[0].MemberID != 1 || shares[0].ShareCents != 600 {
+		t.Fatalf("shares not sorted: %+v", shares)
+	}
+
+	cases := []struct {
+		name   string
+		shares []Share
+	}{
+		{"sum mismatch", []Share{{MemberID: 1, ShareCents: 900}}},
+		{"negative", []Share{{MemberID: 1, ShareCents: -1}, {MemberID: 2, ShareCents: 1001}}},
+		{"duplicate member", []Share{{MemberID: 1, ShareCents: 500}, {MemberID: 1, ShareCents: 500}}},
+		{"zero only", []Share{{MemberID: 1, ShareCents: 0}}},
+		{"no participants", nil},
+	}
+	for _, tc := range cases {
+		if _, err := ValidateCustomShares(1000, tc.shares); err == nil {
+			t.Fatalf("%s: expected an error", tc.name)
+		}
+	}
+}
+
+func TestResolveSplit(t *testing.T) {
+	if _, err := ResolveSplit(1000, SplitInput{Mode: SplitEqual, MemberIDs: []int64{1, 2}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ResolveSplit(1000, SplitInput{Mode: SplitCustom, Shares: []Share{{MemberID: 1, ShareCents: 1000}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ResolveSplit(1000, SplitInput{Mode: "nope"}, 1); err == nil {
+		t.Fatal("expected an error")
+	}
+}
+
+func validGift() Expense {
+	recipient := int64(2)
+	return Expense{
+		Kind: KindGift, Title: "Coffret thé", AmountCents: 2499, PayerID: 1,
+		SpentOn: "2026-12-09", Status: GiftBought, RecipientMemberID: &recipient,
+		Shares: []Share{{MemberID: 1, ShareCents: 1250}, {MemberID: 2, ShareCents: 1249}},
+	}
+}
+
+func TestValidateExpenseGift(t *testing.T) {
+	if err := ValidateExpense(validGift()); err != nil {
+		t.Fatalf("valid gift rejected: %v", err)
+	}
+
+	both := validGift()
+	both.RecipientName = "Mamie"
+	if err := ValidateExpense(both); err == nil {
+		t.Fatal("member and free-text recipient should be rejected")
+	}
+
+	noRecipient := validGift()
+	noRecipient.RecipientMemberID = nil
+	if err := ValidateExpense(noRecipient); err == nil {
+		t.Fatal("missing recipient should be rejected")
+	}
+
+	badStatus := validGift()
+	badStatus.Status = "lost"
+	if err := ValidateExpense(badStatus); err == nil {
+		t.Fatal("invalid status should be rejected")
+	}
+
+	badURL := validGift()
+	badURL.URL = "javascript:alert(1)"
+	if err := ValidateExpense(badURL); err == nil {
+		t.Fatal("invalid URL should be rejected")
+	}
+}
+
+func TestValidateExpenseExtra(t *testing.T) {
+	expense := Expense{
+		Kind: KindExtra, Title: "Sapin", AmountCents: 3500, PayerID: 2,
+		SpentOn: "2026-12-10", Category: CategoryDeco,
+		Shares: []Share{{MemberID: 1, ShareCents: 1750}, {MemberID: 2, ShareCents: 1750}},
+	}
+	if err := ValidateExpense(expense); err != nil {
+		t.Fatalf("valid extra rejected: %v", err)
+	}
+	expense.Category = "gift-wrap"
+	if err := ValidateExpense(expense); err == nil {
+		t.Fatal("invalid category should be rejected")
+	}
+	expense.Category = CategoryOther
+	expense.Shares[0].ShareCents = 1
+	if err := ValidateExpense(expense); err == nil || !strings.Contains(err.Error(), "somme") {
+		t.Fatalf("sum mismatch error = %v", err)
+	}
+}

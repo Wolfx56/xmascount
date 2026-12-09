@@ -17,10 +17,11 @@ import (
 
 // Store errors mapped to HTTP statuses by the API layer.
 var (
-	ErrNotFound    = errors.New("not found")
-	ErrInactive    = errors.New("member is inactive")
-	ErrEmailExists = errors.New("email already exists")
-	ErrLastAdmin   = errors.New("at least one active admin is required")
+	ErrNotFound      = errors.New("not found")
+	ErrInactive      = errors.New("member is inactive")
+	ErrEmailExists   = errors.New("email already exists")
+	ErrLastAdmin     = errors.New("at least one active admin is required")
+	ErrInvalidShares = errors.New("invalid expense shares")
 )
 
 // Store wraps the SQLite database.
@@ -85,6 +86,13 @@ func nullIfEmpty(s string) any {
 		return nil
 	}
 	return s
+}
+
+func nullInt64Ptr(v *int64) any {
+	if v == nil || *v <= 0 {
+		return nil
+	}
+	return *v
 }
 
 func boolInt(b bool) int {

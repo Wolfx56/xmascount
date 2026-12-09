@@ -75,16 +75,18 @@ build-for-linux-all: web-build ## Binaires Linux amd64 et arm64
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags="$(LDFLAGS)" -o bin/linux-$$arch/$(BINARY) ./cmd/server || exit 1; \
 	done
 
-test: ensure-dist web/node_modules ## go vet + tests Go + typecheck front
+test: ensure-dist web/node_modules ## go vet + tests Go + tests front + typecheck
 	go vet ./...
 	go test ./...
+	$(PNPM) test
 	$(PNPM) typecheck
 
 test-go: ## Tests Go uniquement
 	go vet ./...
 	go test ./...
 
-test-web: web/node_modules ## Typecheck front uniquement
+test-web: web/node_modules ## Tests front + typecheck
+	$(PNPM) test
 	$(PNPM) typecheck
 
 GOLANGCI ?= $(shell command -v golangci-lint 2>/dev/null || echo go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest)

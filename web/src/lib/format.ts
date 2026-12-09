@@ -11,15 +11,34 @@ const longDate = new Intl.DateTimeFormat('fr-FR', {
   year: 'numeric',
 })
 
+const shortDate = new Intl.DateTimeFormat('fr-FR', {
+  day: '2-digit',
+  month: 'short',
+})
+
 export function formatEuros(cents: number): string {
   return euro.format(cents / 100)
 }
 
 export function formatDate(iso: string | undefined): string {
   if (!iso) return ''
-  const date = new Date(iso)
+  const date = iso.length === 10 ? new Date(`${iso}T12:00:00`) : new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
   return longDate.format(date)
+}
+
+export function formatShortDate(iso: string | undefined): string {
+  if (!iso) return ''
+  const date = iso.length === 10 ? new Date(`${iso}T12:00:00`) : new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return shortDate.format(date)
+}
+
+export function todayISO(): string {
+  const date = new Date()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
 }
 
 export function initials(name: string): string {

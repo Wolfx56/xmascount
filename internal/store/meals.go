@@ -1,0 +1,423 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/Wolfx56/xmascount/internal/domain"
+)
+
+// ListMealDays returns the whole meal planning tree, ordered by position.
+func (s *Store) ListMealDays(ctx context.Context) ([]domain.MealDay, error) {
+	days, err := s.listMealDays(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(days) == 0 {
+		return days, nil
+	}
+
+	dayIndex := make(map[int64]int, len(days))
+	for i := range days {
+		dayIndex[days[i].ID] = i
+		days[i].Meals = make([]domain.Meal, 0)
+	}
+
+	mealLocation := make(map[int64]struct {
+		day  int
+		meal int
+	})
+	mealRows, err := s.db.QueryContext(ctx, `
+		SELECT id, day_id, label, COALESCE(time, ''), position
+		FROM meals ORDER BY day_id, position, id`)
+	if err != nil {
+		return nil, err
+	}
+	for mealRows.Next() {
+		var meal domain.Meal
+		if err := mealRows.Scan(&meal.ID, &meal.DayID, &meal.Label, &meal.Time, &meal.Position); err != nil {
+			_ = mealRows.Close()
+			return nil, err
+		}
+		dayPos, ok := dayIndex[meal.DayID]
+		if !ok {
+			continue
+		}
+		meal.Items = make([]domain.MealItem, 0)
+		days[dayPos].Meals = append(days[dayPos].Meals, meal)
+		mealLocation[meal.ID] = struct {
+			day  int
+			meal int
+		}{day: dayPos, meal: len(days[dayPos].Meals) - 1}
+	}
+	if err := mealRows.Err(); err != nil {
+		_ = mealRows.Close()
+		return nil, err
+	}
+	if err := mealRows.Close(); err != nil {
+		return nil, err
+	}
+
+	itemRows, err := s.db.QueryContext(ctx, `
+		SELECT id, meal_id, title, member_id, COALESCE(note, ''), done, position
+		FROM meal_items ORDER BY meal_id, position, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = itemRows.Close() }()
+	for itemRows.Next() {
+		var (
+			item   domain.MealItem
+			member sql.NullInt64
+			done   int
+		)
+		if err := itemRows.Scan(&item.ID, &item.MealID, &item.Title, &member, &item.Note, &done, &item.Position); err != nil {
+			return nil, err
+		}
+		item.Done = done == 1
+		if member.Valid {
+			id := member.Int64
+			item.MemberID = &id
+		}
+		location, ok := mealLocation[item.MealID]
+		if !ok {
+			continue
+		}
+		days[location.day].Meals[location.meal].Items = append(days[location.day].Meals[location.meal].Items, item)
+	}
+	return days, itemRows.Err()
+}
+
+func (s *Store) listMealDays(ctx context.Context) ([]domain.MealDay, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, COALESCE(date, ''), label, position
+		FROM meal_days ORDER BY position, COALESCE(date, ''), id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	days := make([]domain.MealDay, 0)
+	for rows.Next() {
+		var day domain.MealDay
+		if err := rows.Scan(&day.ID, &day.Date, &day.Label, &day.Position); err != nil {
+			return nil, err
+		}
+		day.Meals = make([]domain.Meal, 0)
+		days = append(days, day)
+	}
+	return days, rows.Err()
+}
+
+// GetMealDay loads a day without its children.
+func (s *Store) GetMealDay(ctx context.Context, id int64) (domain.MealDay, error) {
+	var day domain.MealDay
+	err := s.db.QueryRowContext(ctx, `
+		SELECT id, COALESCE(date, ''), label, position FROM meal_days WHERE id = ?`, id).
+		Scan(&day.ID, &day.Date, &day.Label, &day.Position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.MealDay{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.MealDay{}, err
+	}
+	day.Meals = make([]domain.Meal, 0)
+	return day, nil
+}
+
+// GetMeal loads a meal without its items.
+func (s *Store) GetMeal(ctx context.Context, id int64) (domain.Meal, error) {
+	var meal domain.Meal
+	err := s.db.QueryRowContext(ctx, `
+		SELECT id, day_id, label, COALESCE(time, ''), position FROM meals WHERE id = ?`, id).
+		Scan(&meal.ID, &meal.DayID, &meal.Label, &meal.Time, &meal.Position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Meal{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.Meal{}, err
+	}
+	meal.Items = make([]domain.MealItem, 0)
+	return meal, nil
+}
+
+// GetMealItem loads a single dish.
+func (s *Store) GetMealItem(ctx context.Context, id int64) (domain.MealItem, error) {
+	var (
+		item   domain.MealItem
+		member sql.NullInt64
+		done   int
+	)
+	err := s.db.QueryRowContext(ctx, `
+		SELECT id, meal_id, title, member_id, COALESCE(note, ''), done, position
+		FROM meal_items WHERE id = ?`, id).
+		Scan(&item.ID, &item.MealID, &item.Title, &member, &item.Note, &done, &item.Position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.MealItem{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.MealItem{}, err
+	}
+	item.Done = done == 1
+	if member.Valid {
+		id := member.Int64
+		item.MemberID = &id
+	}
+	return item, nil
+}
+
+// CreateMealDay appends a day at the end of the planning.
+func (s *Store) CreateMealDay(ctx context.Context, date, label string) (domain.MealDay, error) {
+	var position int
+	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(position), -1) + 1 FROM meal_days`).Scan(&position); err != nil {
+		return domain.MealDay{}, err
+	}
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO meal_days (date, label, position) VALUES (?, ?, ?)`,
+		nullIfEmpty(date), label, position)
+	if err != nil {
+		return domain.MealDay{}, fmt.Errorf("insert meal day: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return domain.MealDay{}, err
+	}
+	return s.GetMealDay(ctx, id)
+}
+
+// UpdateMealDay updates a day's label and date.
+func (s *Store) UpdateMealDay(ctx context.Context, id int64, date, label string) (domain.MealDay, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE meal_days SET date = ?, label = ? WHERE id = ?`, nullIfEmpty(date), label, id)
+	if err != nil {
+		return domain.MealDay{}, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return domain.MealDay{}, err
+	}
+	if affected == 0 {
+		return domain.MealDay{}, ErrNotFound
+	}
+	return s.GetMealDay(ctx, id)
+}
+
+// DeleteMealDay removes a day; meals and items cascade.
+func (s *Store) DeleteMealDay(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM meal_days WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// CreateMeal appends a meal to a day.
+func (s *Store) CreateMeal(ctx context.Context, dayID int64, label, mealTime string) (domain.Meal, error) {
+	if _, err := s.GetMealDay(ctx, dayID); err != nil {
+		return domain.Meal{}, err
+	}
+	var position int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(MAX(position), -1) + 1 FROM meals WHERE day_id = ?`, dayID).Scan(&position); err != nil {
+		return domain.Meal{}, err
+	}
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO meals (day_id, label, time, position) VALUES (?, ?, ?, ?)`,
+		dayID, label, nullIfEmpty(mealTime), position)
+	if err != nil {
+		return domain.Meal{}, fmt.Errorf("insert meal: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return domain.Meal{}, err
+	}
+	return s.GetMeal(ctx, id)
+}
+
+// UpdateMeal updates a meal's label and time.
+func (s *Store) UpdateMeal(ctx context.Context, id int64, label, mealTime string) (domain.Meal, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE meals SET label = ?, time = ? WHERE id = ?`, label, nullIfEmpty(mealTime), id)
+	if err != nil {
+		return domain.Meal{}, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return domain.Meal{}, err
+	}
+	if affected == 0 {
+		return domain.Meal{}, ErrNotFound
+	}
+	return s.GetMeal(ctx, id)
+}
+
+// DeleteMeal removes a meal; its items cascade.
+func (s *Store) DeleteMeal(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM meals WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// CreateMealItem appends a dish to a meal.
+func (s *Store) CreateMealItem(ctx context.Context, mealID int64, title string, memberID *int64, note string) (domain.MealItem, error) {
+	if _, err := s.GetMeal(ctx, mealID); err != nil {
+		return domain.MealItem{}, err
+	}
+	var position int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(MAX(position), -1) + 1 FROM meal_items WHERE meal_id = ?`, mealID).Scan(&position); err != nil {
+		return domain.MealItem{}, err
+	}
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO meal_items (meal_id, title, member_id, note, done, position) VALUES (?, ?, ?, ?, 0, ?)`,
+		mealID, title, nullInt64Ptr(memberID), nullIfEmpty(note), position)
+	if err != nil {
+		return domain.MealItem{}, fmt.Errorf("insert meal item: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return domain.MealItem{}, err
+	}
+	return s.GetMealItem(ctx, id)
+}
+
+// UpdateMealItem replaces the editable fields of a dish.
+func (s *Store) UpdateMealItem(ctx context.Context, id int64, item domain.MealItem) (domain.MealItem, error) {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE meal_items SET title = ?, member_id = ?, note = ?, done = ? WHERE id = ?`,
+		item.Title, nullInt64Ptr(item.MemberID), nullIfEmpty(item.Note), boolInt(item.Done), id)
+	if err != nil {
+		return domain.MealItem{}, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return domain.MealItem{}, err
+	}
+	if affected == 0 {
+		return domain.MealItem{}, ErrNotFound
+	}
+	return s.GetMealItem(ctx, id)
+}
+
+// DeleteMealItem removes a dish.
+func (s *Store) DeleteMealItem(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM meal_items WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// MoveMealDay swaps a day with its neighbour.
+func (s *Store) MoveMealDay(ctx context.Context, id int64, direction string) error {
+	return s.moveMealEntity(ctx, "meal_days", "", 0, id, direction)
+}
+
+// MoveMeal swaps a meal with its neighbour inside the same day.
+func (s *Store) MoveMeal(ctx context.Context, id int64, direction string) error {
+	meal, err := s.GetMeal(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.moveMealEntity(ctx, "meals", "day_id", meal.DayID, id, direction)
+}
+
+// MoveMealItem swaps a dish with its neighbour inside the same meal.
+func (s *Store) MoveMealItem(ctx context.Context, id int64, direction string) error {
+	item, err := s.GetMealItem(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.moveMealEntity(ctx, "meal_items", "meal_id", item.MealID, id, direction)
+}
+
+func (s *Store) moveMealEntity(ctx context.Context, table, parentColumn string, parentID, id int64, direction string) error {
+	if direction != "up" && direction != "down" {
+		return fmt.Errorf("direction invalide")
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	where := "1 = 1"
+	args := make([]any, 0, 1)
+	if parentColumn != "" {
+		where = parentColumn + " = ?"
+		args = append(args, parentID)
+	}
+	rows, err := tx.QueryContext(ctx,
+		"SELECT id FROM "+table+" WHERE "+where+" ORDER BY position, id", args...)
+	if err != nil {
+		return err
+	}
+	ids := make([]int64, 0)
+	for rows.Next() {
+		var rowID int64
+		if err := rows.Scan(&rowID); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		ids = append(ids, rowID)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+
+	current := -1
+	for i, rowID := range ids {
+		if rowID == id {
+			current = i
+			break
+		}
+	}
+	if current == -1 {
+		return ErrNotFound
+	}
+	target := current - 1
+	if direction == "down" {
+		target = current + 1
+	}
+	if target < 0 || target >= len(ids) {
+		return nil
+	}
+
+	if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET position = ? WHERE id = ?", target, ids[current]); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET position = ? WHERE id = ?", current, ids[target]); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

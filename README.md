@@ -14,10 +14,9 @@ interface aux couleurs de Noël.
 - **Repas** — sections par jour, repas, plats et membre assigné.
 - **Famille** — membres, rôles, liaison Keycloak, archivage.
 
-> État actuel : le socle, l'authentification et l'onglet Famille sont
-> fonctionnels. Les quatre autres onglets sont en place et seront implémentés
-> dans l'ordre Cadeaux → Frais → Récap → Repas. Voir
-> [`doc/specification.md`](doc/specification.md).
+> État actuel : les cinq onglets sont fonctionnels, avec répartition égale ou
+> personnalisée, calcul des soldes en centimes, planning des repas, tests Go et
+> Vitest, CI GitHub Actions. Voir [`doc/specification.md`](doc/specification.md).
 
 ## Stack
 
@@ -96,7 +95,7 @@ make web-dev              # Vite seul
 make build                # front + binaire embarqué
 make build-for-linux      # Linux amd64 (LINUX_ARCH=arm64 possible)
 make build-for-linux-all  # Linux amd64 + arm64
-make test                 # vet + tests Go + typecheck front
+make test                 # vet + tests Go + tests front + typecheck
 make lint                 # golangci-lint
 make keycloak-up          # Keycloak de dev
 make docker-up            # stack complète
@@ -123,10 +122,11 @@ doc/specification.md   spécification complète
 make test
 ```
 
-- Domaine : parts, soldes, somme nulle, règlements.
-- Store : migrations, membres, sessions, rattachement Keycloak.
-- HTTP : `/me`, CRUD membres, validation, dernier admin.
-- Front : `vue-tsc` et build Vite.
+- Domaine : parts, soldes, somme nulle, règlements, validation.
+- Store : migrations, membres, sessions, dépenses, repas, rattachement Keycloak.
+- HTTP : membres, cadeaux, frais, récapitulatif, repas, validation et permissions.
+- Front : Vitest sur les helpers monétaires et la répartition, `vue-tsc`, build Vite.
+- CI : `.github/workflows/ci.yml` exécute Go et Web sur chaque push/PR.
 
 ## SQLite et sauvegarde
 

@@ -1,24 +1,350 @@
 <script setup lang="ts">
-import { ScaleIcon } from '@lucide/vue'
+import { computed, onMounted, ref } from 'vue'
+import {
+  ArrowRightIcon,
+  CheckCircle2Icon,
+  GiftIcon,
+  ReceiptTextIcon,
+  RefreshCwIcon,
+  ScaleIcon,
+  UsersIcon,
+  WalletIcon,
+} from '@lucide/vue'
+import { toast } from 'vue-sonner'
 
-import ComingSoon from '@/components/common/ComingSoon.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { ApiError, api } from '@/lib/api'
+import { formatEuros, formatShortDate, initials, textColorFor } from '@/lib/format'
+import type { Expense, Member, RecapBalance, RecapResponse } from '@/lib/types'
 
 const year = new Date().getFullYear()
+const recap = ref<RecapResponse | null>(null)
+const loading = ref(true)
+const error = ref<string | null>(null)
+
+const categoryLabel: Record<string, string> = {
+  deco: 'Décoration',
+  transport: 'Transport',
+  drinks: 'Boissons',
+  packaging: 'Emballage',
+  other: 'Autre',
+}
+
+const membersById = computed(() => {
+  const map = new Map<number, Member>()
+  for (const member of recap.value?.members ?? []) map.set(member.id, member)
+  return map
+})
+const balances = computed(() => {
+  const list = [...(recap.value?.balances ?? [])]
+  return list
+    .filter((balance) => balance.member.active || balance.balanceCents !== 0)
+    .sort((a, b) => {
+      if (a.member.active !== b.member.active) return a.member.active ? -1 : 1
+      return a.member.name.localeCompare(b.member.name, 'fr')
+    })
+})
+const settlements = computed(() =>
+  (recap.value?.settlements ?? []).map((settlement) => ({
+    ...settlement,
+    from: membersById.value.get(settlement.fromMemberId),
+    to: membersById.value.get(settlement.toMemberId),
+  })),
+)
+const expenses = computed(() => recap.value?.expenses ?? [])
+const totals = computed(() => recap.value?.totals)
+const activeCount = computed(() => (recap.value?.members ?? []).filter((member) => member.active).length)
+const creditorCount = computed(() => balances.value.filter((balance) => balance.balanceCents > 0).length)
+const debtorCount = computed(() => balances.value.filter((balance) => balance.balanceCents < 0).length)
+
+onMounted(loadRecap)
+
+async function loadRecap() {
+  loading.value = true
+  try {
+    recap.value = await api.get<RecapResponse>('/recap')
+    error.value = null
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Impossible de charger le récapitulatif.'
+    notifyError(err)
+  } finally {
+    loading.value = false
+  }
+}
+
+function balanceLabel(balance: RecapBalance): string {
+  if (balance.balanceCents > 0) return 'doit recevoir'
+  if (balance.balanceCents < 0) return 'doit payer'
+  return 'à jour'
+}
+
+function balanceClass(balance: RecapBalance): string {
+  if (balance.balanceCents > 0) return 'text-pine dark:text-emerald-400'
+  if (balance.balanceCents < 0) return 'text-destructive'
+  return 'text-muted-foreground'
+}
+
+function memberName(id: number): string {
+  return membersById.value.get(id)?.name ?? 'Membre inconnu'
+}
+
+function shareLabel(expense: Expense, memberId: number): string {
+  const share = expense.shares.find((entry) => entry.memberId === memberId)
+  return `${memberName(memberId)} : ${formatEuros(share?.shareCents ?? 0)}`
+}
+
+function notifyError(err: unknown) {
+  if (err instanceof ApiError && err.status === 401) {
+    window.location.assign('/auth/login?redirect=%2Frecap')
+    return
+  }
+  toast.error(err instanceof Error ? err.message : 'Une erreur est survenue.')
+}
 </script>
 
 <template>
-  <ComingSoon
+  <PageHeader
     :eyebrow="`Noël ${year}`"
     title="Récapitulatif"
-    description="Qui a payé quoi, qui doit combien, et à qui rembourser — sans calcul mental."
-    note="Le calcul se fait en centimes pour éviter les erreurs d'arrondi, puis une proposition de virements simplifie les remboursements."
-    :icon="ScaleIcon"
-    :features="[
-      'Solde par membre : payé, part due, différence',
-      'Liste des remboursements suggérés : « Alice doit 12,50 € à Bob »',
-      'Détail de toutes les dépenses, cadeaux et frais annexes',
-      'Vérification que la somme des soldes est toujours nulle',
-      'Affichage en euros au format français',
-    ]"
-  />
+    description="Qui a payé quoi, qui doit combien et à qui rembourser. Les calculs sont faits en centimes."
+  >
+    <template #actions>
+      <Button variant="outline" :disabled="loading" @click="loadRecap">
+        <RefreshCwIcon class="size-4" :class="loading ? 'animate-spin' : ''" />
+        Rafraîchir
+      </Button>
+    </template>
+  </PageHeader>
+
+  <div v-if="loading" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <Skeleton v-for="i in 4" :key="i" class="h-24 w-full rounded-2xl" />
+  </div>
+
+  <div v-else-if="error" class="christmas-card flex flex-col items-center gap-3 p-10 text-center">
+    <p class="text-sm text-muted-foreground">{{ error }}</p>
+    <Button variant="outline" @click="loadRecap">Réessayer</Button>
+  </div>
+
+  <template v-else-if="recap">
+    <div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="christmas-card flex items-center gap-3 p-4">
+        <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+          <WalletIcon class="size-5" />
+        </span>
+        <div>
+          <p class="text-xs uppercase tracking-wide text-muted-foreground">Dépenses</p>
+          <p class="font-heading text-2xl font-semibold tabular-nums">{{ formatEuros(totals?.expensesCents ?? 0) }}</p>
+        </div>
+      </div>
+      <div class="christmas-card flex items-center gap-3 p-4">
+        <span class="grid size-10 place-items-center rounded-xl bg-gold/20 text-accent-foreground">
+          <GiftIcon class="size-5" />
+        </span>
+        <div>
+          <p class="text-xs uppercase tracking-wide text-muted-foreground">Cadeaux</p>
+          <p class="font-heading text-2xl font-semibold tabular-nums">{{ formatEuros(totals?.giftsCents ?? 0) }}</p>
+        </div>
+      </div>
+      <div class="christmas-card flex items-center gap-3 p-4">
+        <span class="grid size-10 place-items-center rounded-xl bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
+          <ReceiptTextIcon class="size-5" />
+        </span>
+        <div>
+          <p class="text-xs uppercase tracking-wide text-muted-foreground">Frais annexes</p>
+          <p class="font-heading text-2xl font-semibold tabular-nums">{{ formatEuros(totals?.extrasCents ?? 0) }}</p>
+        </div>
+      </div>
+      <div class="christmas-card flex items-center gap-3 p-4">
+        <span class="grid size-10 place-items-center rounded-xl bg-muted text-muted-foreground">
+          <UsersIcon class="size-5" />
+        </span>
+        <div>
+          <p class="text-xs uppercase tracking-wide text-muted-foreground">Membres actifs</p>
+          <p class="font-heading text-2xl font-semibold">{{ activeCount }}</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+      <section class="christmas-card p-4 sm:p-5">
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <h2 class="font-heading text-xl font-semibold">Soldes</h2>
+          <div class="flex gap-2 text-xs text-muted-foreground">
+            <span>{{ creditorCount }} créancier{{ creditorCount > 1 ? 's' : '' }}</span>
+            <span aria-hidden="true">·</span>
+            <span>{{ debtorCount }} débiteur{{ debtorCount > 1 ? 's' : '' }}</span>
+          </div>
+        </div>
+        <div v-if="balances.length === 0" class="py-8 text-center text-sm text-muted-foreground">
+          Aucun membre à afficher.
+        </div>
+        <div v-else class="grid gap-2 sm:grid-cols-2">
+          <div
+            v-for="balance in balances"
+            :key="balance.member.id"
+            class="rounded-xl border border-border/70 bg-background/60 p-3"
+          >
+            <div class="flex items-center gap-2">
+              <Avatar class="size-8">
+                <AvatarFallback
+                  :style="{ backgroundColor: balance.member.color, color: textColorFor(balance.member.color) }"
+                  class="text-xs font-semibold"
+                >
+                  {{ initials(balance.member.name) }}
+                </AvatarFallback>
+              </Avatar>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-medium">{{ balance.member.name }}</p>
+                <p class="text-[11px] text-muted-foreground">
+                  payé {{ formatEuros(balance.paidCents) }} · dû {{ formatEuros(balance.owedCents) }}
+                </p>
+              </div>
+              <Badge v-if="!balance.member.active" variant="outline" class="text-[10px]">Archivé</Badge>
+            </div>
+            <p class="mt-2 flex items-baseline justify-between gap-2">
+              <span class="text-xs uppercase tracking-wide text-muted-foreground">{{ balanceLabel(balance) }}</span>
+              <span class="font-heading text-xl font-semibold tabular-nums" :class="balanceClass(balance)">
+                {{ formatEuros(Math.abs(balance.balanceCents)) }}
+              </span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="christmas-card p-4 sm:p-5">
+        <h2 class="mb-3 font-heading text-xl font-semibold">Remboursements suggérés</h2>
+        <div v-if="settlements.length === 0" class="flex flex-col items-center gap-2 py-8 text-center">
+          <div class="grid size-12 place-items-center rounded-full bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
+            <CheckCircle2Icon class="size-6" />
+          </div>
+          <p class="text-sm font-medium">Tout le monde est quitte</p>
+          <p class="text-xs text-muted-foreground">Aucun remboursement nécessaire pour le moment.</p>
+        </div>
+        <div v-else class="space-y-2">
+          <div
+            v-for="(settlement, index) in settlements"
+            :key="`${settlement.fromMemberId}-${settlement.toMemberId}-${index}`"
+            class="flex items-center gap-2 rounded-xl border border-border/70 bg-background/60 p-2.5"
+          >
+            <Avatar class="size-7">
+              <AvatarFallback
+                :style="{ backgroundColor: settlement.from?.color, color: textColorFor(settlement.from?.color ?? '') }"
+                class="text-[10px] font-semibold"
+              >
+                {{ initials(settlement.from?.name ?? '?') }}
+              </AvatarFallback>
+            </Avatar>
+            <div class="min-w-0 flex-1 text-sm">
+              <p class="truncate">
+                <span class="font-medium">{{ settlement.from?.name ?? 'Membre inconnu' }}</span>
+                <span class="text-muted-foreground"> doit </span>
+                <span class="font-semibold tabular-nums">{{ formatEuros(settlement.amountCents) }}</span>
+                <span class="text-muted-foreground"> à </span>
+                <span class="font-medium">{{ settlement.to?.name ?? 'Membre inconnu' }}</span>
+              </p>
+            </div>
+            <ArrowRightIcon class="size-4 text-muted-foreground" />
+            <Avatar class="size-7">
+              <AvatarFallback
+                :style="{ backgroundColor: settlement.to?.color, color: textColorFor(settlement.to?.color ?? '') }"
+                class="text-[10px] font-semibold"
+              >
+                {{ initials(settlement.to?.name ?? '?') }}
+              </AvatarFallback>
+            </Avatar>
+          </div>
+        </div>
+        <div class="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+          <ScaleIcon class="size-4 text-gold" />
+          Proposition calculée automatiquement, à ajuster si besoin.
+        </div>
+      </section>
+    </div>
+
+    <section class="christmas-card mt-4 overflow-hidden">
+      <div class="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+        <h2 class="font-heading text-xl font-semibold">Détail des dépenses</h2>
+        <Badge variant="outline">{{ expenses.length }}</Badge>
+      </div>
+      <div v-if="expenses.length === 0" class="px-4 py-10 text-center text-sm text-muted-foreground">
+        Aucune dépense enregistrée pour le moment.
+      </div>
+      <div v-else class="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Date</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Dépense</TableHead>
+              <TableHead class="text-right">Montant</TableHead>
+              <TableHead>Payeur</TableHead>
+              <TableHead>Répartition</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="expense in expenses" :key="expense.id">
+              <TableCell class="whitespace-nowrap text-muted-foreground">{{ formatShortDate(expense.spentOn) }}</TableCell>
+              <TableCell>
+                <Badge :variant="expense.kind === 'gift' ? 'default' : 'secondary'">
+                  {{ expense.kind === 'gift' ? 'Cadeau' : 'Frais' }}
+                </Badge>
+              </TableCell>
+              <TableCell class="min-w-40">
+                <p class="font-medium">{{ expense.title }}</p>
+                <p v-if="expense.recipientName" class="text-xs text-muted-foreground">
+                  Pour {{ expense.recipientName }}
+                </p>
+                <p v-else-if="expense.recipientMemberId" class="text-xs text-muted-foreground">
+                  Pour {{ memberName(expense.recipientMemberId) }}
+                </p>
+                <p v-else-if="expense.kind === 'extra' && expense.category" class="text-xs text-muted-foreground">
+                  {{ categoryLabel[expense.category] }}
+                </p>
+              </TableCell>
+              <TableCell class="whitespace-nowrap text-right font-medium tabular-nums">
+                {{ formatEuros(expense.amountCents) }}
+              </TableCell>
+              <TableCell class="whitespace-nowrap">
+                <div class="flex items-center gap-1.5">
+                  <Avatar class="size-6">
+                    <AvatarFallback
+                      :style="{ backgroundColor: membersById.get(expense.payerId)?.color, color: textColorFor(membersById.get(expense.payerId)?.color ?? '') }"
+                      class="text-[9px] font-semibold"
+                    >
+                      {{ initials(membersById.get(expense.payerId)?.name ?? '?') }}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span class="text-sm">{{ memberName(expense.payerId) }}</span>
+                </div>
+              </TableCell>
+              <TableCell>
+                <div class="flex max-w-md flex-wrap gap-1">
+                  <Badge
+                    v-for="share in expense.shares"
+                    :key="share.memberId"
+                    variant="outline"
+                    class="font-normal"
+                  >
+                    {{ shareLabel(expense, share.memberId) }}
+                  </Badge>
+                </div>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  </template>
 </template>

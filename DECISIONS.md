@@ -108,3 +108,44 @@ conteneur et utilise `host.docker.internal:8081` pour joindre Keycloak.
 **Limite** : sur Linux, le navigateur hôte doit résoudre ce nom ou l'on doit
 utiliser un nom public. Le chemin recommandé en développement reste
 `make keycloak-up` + `make dev-oidc` (application sur l'hôte).
+
+## D13 — Règle de répartition égale et arrondis
+
+**Décision** : la répartition égale calcule une base en centimes et distribue le
+reste (0 à n−1 centimes) un centime par participant, dans l'ordre : payeur
+d'abord s'il participe, puis identifiant croissant. La même règle est
+implémentée dans `internal/domain/expense.go` et `web/src/lib/money.ts`, avec
+des tests Go et Vitest.
+
+**Conséquence** : le total est toujours exact ; l'aperçu front correspond au
+calcul serveur.
+
+## D14 — Lecture de tous les membres
+
+**Décision** : `GET /api/v1/members` renvoie tous les membres, actifs et
+archivés, à tout utilisateur authentifié. Les mutations restent réservées aux
+admins.
+
+**Pourquoi** : une dépense ancienne peut référencer un membre archivé ; sans
+cette lecture, son nom et sa couleur seraient introuvables dans les listes et le
+récapitulatif. Les formulaires filtrent les membres actifs.
+
+## D15 — PATCH complet et endpoints `move`
+
+**Décision** : les `PATCH` cadeaux/frais remplacent tous les champs éditables et
+les parts. Les plats sont également remplacés en entier (`title`, `memberId`,
+`note`, `done`), ce qui rend le toggle « fait » sans ambiguïté. Le
+réordonnancement utilise des endpoints `/:id/move` avec une direction, et non
+des positions brutes envoyées par le front.
+
+**Pourquoi** : contrats simples, pas de patch partiel ambigu, réordonnancement
+atomique côté SQLite.
+
+## D16 — Tests front et CI
+
+**Décision** : Vitest couvre les helpers monétaires et la répartition ;
+`make test` exécute les tests front puis `vue-tsc`. GitHub Actions exécute Go
+(vet, tests, lint) et Web (tests, typecheck, build) sur `main` et les PR.
+
+**Pourquoi** : la parité front/back sur les centimes est critique et facile à
+casser ; la CI rend la régression visible avant déploiement.

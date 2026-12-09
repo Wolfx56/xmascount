@@ -267,7 +267,7 @@ cadeaux (`recipient_*`, `url`, `status`) sont nullable pour les frais.
 
 Préfixe `/api/v1`. JSON uniquement. Authentification par session HttpOnly.
 
-### Implémenté
+### Endpoints
 
 | Méthode | Route | Accès | Description |
 |---|---|---|---|
@@ -276,27 +276,101 @@ Préfixe `/api/v1`. JSON uniquement. Authentification par session HttpOnly.
 | GET | `/auth/callback` | public | retour Keycloak |
 | POST | `/auth/logout` | session | détruit la session, renvoie `{redirect}` |
 | GET | `/api/v1/me` | session | membre courant + `isAdmin` |
-| GET | `/api/v1/members` | session | membres (tous pour un admin, actifs sinon) |
+| GET | `/api/v1/members` | session | tous les membres (actifs et archivés), pour résoudre les noms |
 | POST | `/api/v1/members` | admin | crée un membre |
 | PATCH | `/api/v1/members/:id` | admin | modifie nom, email, couleur, rôle, actif |
 | DELETE | `/api/v1/members/:id` | admin | archive le membre |
+| GET | `/api/v1/gifts` | session | liste des cadeaux |
+| POST | `/api/v1/gifts` | session | crée un cadeau |
+| PATCH | `/api/v1/gifts/:id` | session | remplace le cadeau et ses parts |
+| DELETE | `/api/v1/gifts/:id` | session | supprime un cadeau |
+| GET | `/api/v1/expenses?category=` | session | liste des frais annexes, filtre optionnel |
+| POST | `/api/v1/expenses` | session | crée un frais annexe |
+| PATCH | `/api/v1/expenses/:id` | session | remplace le frais et ses parts |
+| DELETE | `/api/v1/expenses/:id` | session | supprime un frais |
+| GET | `/api/v1/recap` | session | membres, soldes, règlements, détail et totaux |
+| GET | `/api/v1/meal-days` | session | arbre complet des repas |
+| POST | `/api/v1/meal-days` | session | crée un jour |
+| PATCH/DELETE | `/api/v1/meal-days/:id` | session | édite / supprime un jour |
+| PATCH | `/api/v1/meal-days/:id/move` | session | réordonne un jour (`{direction:"up"|"down"}`) |
+| POST | `/api/v1/meal-days/:id/meals` | session | crée un repas |
+| PATCH/DELETE | `/api/v1/meals/:id` | session | édite / supprime un repas |
+| PATCH | `/api/v1/meals/:id/move` | session | réordonne un repas |
+| POST | `/api/v1/meals/:id/items` | session | crée un plat |
+| PATCH/DELETE | `/api/v1/meal-items/:id` | session | remplace / supprime un plat (`title`, `memberId`, `note`, `done`) |
+| PATCH | `/api/v1/meal-items/:id/move` | session | réordonne un plat |
 
-### Contrat prévu pour la suite
+Notes de contrat :
 
-| Méthode | Route | Description |
-|---|---|---|
-| GET/POST | `/api/v1/gifts` | liste / création de cadeaux |
-| PATCH/DELETE | `/api/v1/gifts/:id` | édition / suppression |
-| GET/POST | `/api/v1/expenses` | liste / création de frais annexes |
-| PATCH/DELETE | `/api/v1/expenses/:id` | édition / suppression |
-| GET | `/api/v1/recap` | soldes + règlements + détail |
-| GET | `/api/v1/meal-days` | arbre complet des repas |
-| POST | `/api/v1/meal-days` | crée un jour |
-| PATCH/DELETE | `/api/v1/meal-days/:id` | édite / supprime un jour |
-| POST | `/api/v1/meal-days/:id/meals` | crée un repas |
-| PATCH/DELETE | `/api/v1/meals/:id` | édite / supprime un repas |
-| POST | `/api/v1/meals/:id/items` | crée un plat |
-| PATCH/DELETE | `/api/v1/meal-items/:id` | édite / supprime un plat |
+- `PATCH /gifts/:id` et `PATCH /expenses/:id` remplacent **tous** les champs
+  éditables et la répartition.
+- `PATCH /meals/:id` remplace le libellé et l'heure.
+- `PATCH /meal-items/:id` remplace le titre, le membre assigné, la note et
+  l'état `done` ; c'est ce que le front envoie aussi pour cocher un plat.
+- Les listes sont triées : dépenses par date décroissante, puis id ; repas par
+  position puis id.
+- Les membres archivés restent lisibles et acceptés dans une dépense existante
+  ou une édition ; le front ne les propose pas pour une nouvelle dépense.
+
+### Exemples de requêtes
+
+```json
+POST /api/v1/gifts
+{
+  "title": "Coffret thé",
+  "amountCents": 2499,
+  "payerId": 1,
+  "spentOn": "2026-12-09",
+  "status": "bought",
+  "recipientMemberId": 2,
+  "recipientName": "",
+  "url": "https://exemple.fr/coffret",
+  "notes": "",
+  "split": { "mode": "equal", "memberIds": [1, 2] }
+}
+```
+
+```json
+POST /api/v1/expenses
+{
+  "title": "Sapin",
+  "amountCents": 3500,
+  "payerId": 2,
+  "spentOn": "2026-12-10",
+  "category": "deco",
+  "notes": "",
+  "split": {
+    "mode": "custom",
+    "shares": [
+      { "memberId": 1, "shareCents": 1750 },
+      { "memberId": 2, "shareCents": 1750 }
+    ]
+  }
+}
+```
+
+Réponse d'un cadeau ou d'un frais :
+
+```json
+{
+  "id": 12,
+  "kind": "gift",
+  "title": "Coffret thé",
+  "amountCents": 2499,
+  "payerId": 1,
+  "spentOn": "2026-12-09",
+  "category": "",
+  "notes": "",
+  "recipientMemberId": 2,
+  "recipientName": "",
+  "url": "",
+  "status": "bought",
+  "shares": [
+    { "memberId": 1, "shareCents": 1250 },
+    { "memberId": 2, "shareCents": 1249 }
+  ]
+}
+```
 
 ### Format d'erreur
 
@@ -305,7 +379,10 @@ Préfixe `/api/v1`. JSON uniquement. Authentification par session HttpOnly.
 ```
 
 Codes utilisés : `invalid_json`, `invalid_name`, `invalid_email`,
-`invalid_role`, `invalid_color`, `invalid_id`, `unauthenticated`,
+`invalid_role`, `invalid_color`, `invalid_id`, `invalid_amount`,
+`invalid_split`, `invalid_expense`, `invalid_recipient`, `invalid_label`,
+`invalid_date`, `invalid_time`, `invalid_title`, `invalid_note`,
+`invalid_direction`, `invalid_kind`, `member_not_found`, `unauthenticated`,
 `forbidden`, `csrf`, `not_found`, `email_exists`, `last_admin`, `inactive`,
 `internal`.
 
@@ -357,18 +434,24 @@ Codes utilisés : `invalid_json`, `invalid_name`, `invalid_email`,
 cmd/server/               point d'entrée, flags, arrêt gracieux
 internal/config/          configuration par variables d'environnement
 internal/auth/            flow OIDC, sessions, CSRF, middleware
-internal/domain/          modèles métier + calcul du récapitulatif
-internal/store/           SQLite, migrations, requêtes membres/sessions
+internal/domain/          modèles, répartition des parts, calcul du récapitulatif
+internal/store/           SQLite, migrations, requêtes membres/sessions/dépenses/repas
   migrations/0001_init.sql
 internal/httpapi/         routes Gin, handlers, validation, erreurs
+  expenses.go             cadeaux + frais annexes
+  recap.go                soldes et règlements
+  meals.go                jours, repas et plats
 internal/version/         version injectée par -ldflags
 web/                      front Vue + embed.go + handler.go
   src/components/ui/      composants shadcn-vue générés
   src/components/layout/  shell, navigation
-  src/components/common/  en-têtes, placeholders
+  src/components/common/  en-têtes, états vides
+  src/components/expenses/ formulaire, répartition, carte de dépense
+  src/components/meals/   formulaire jour/repas/plat
   src/views/              les cinq onglets
 doc/specification.md      ce document
 deploy/keycloak/          realm de développement
+.github/workflows/ci.yml  CI Go + Web
 ```
 
 Le binaire unique embarque `web/dist` via `//go:embed all:dist`. En
@@ -403,7 +486,7 @@ développement, Vite sert le front sur `:5173` et proxifie `/api`, `/auth` et
 | `make build-for-linux-all` | Linux amd64 + arm64 |
 | `make web-dev` | Vite seul |
 | `make web-build` | build du front |
-| `make test` | vet + tests Go + typecheck front |
+| `make test` | vet + tests Go + tests front + typecheck |
 | `make lint` | golangci-lint |
 | `make keycloak-up` | Keycloak de dev sur `:8081` |
 | `make docker-up` | stack complète (profil `full`) |
@@ -424,16 +507,22 @@ volume `/data`.
 
 ## 14. Tests
 
-- **Domaine** : parts, soldes, somme nulle, règlements, payeur non participant,
-  absence de dépense.
+- **Domaine** : parts égales et personnalisées, reste de division, payeur non
+  participant, validation cadeau/frais, soldes, somme nulle, règlements.
 - **Store** : migrations, CRUD membres, email insensible à la casse, sessions
   valides/expirées/supprimées, rattachement Keycloak par sujet et par email,
-  membre inactif.
-- **HTTP** : `/me`, création et liste de membres, validation, protection du
-  dernier admin, 404 JSON sur les routes API inconnues.
-- **Front** : `vue-tsc` en mode strict ; build Vite.
+  membre inactif, CRUD dépenses avec parts en transaction, arbre des repas,
+  cascade et réordonnancement.
+- **HTTP** : `/me`, membres, cadeaux, frais, récapitulatif, jours/repas/plats,
+  validation, protection du dernier admin, 404 JSON sur les routes API
+  inconnues.
+- **Front** : Vitest sur les helpers monétaires et la répartition ; `vue-tsc`
+  en mode strict ; build Vite.
+- **CI** : GitHub Actions exécute Go vet/test/lint et les tests/typecheck/build
+  du front.
 - **Manuel** : `make dev` sans Keycloak, puis `make keycloak-up && make dev-oidc`
-  avec connexion alice/bob, ajout de membre, archivage, déconnexion.
+  avec connexion alice/bob, ajout de membre, cadeau, frais, récap, repas,
+  archivage et déconnexion.
 
 ## 15. Roadmap
 
@@ -443,11 +532,11 @@ volume `/data`.
 | M1 | auth Keycloak BFF, sessions, CSRF, `/me`, mode dev | fait |
 | M2 | CRUD Famille, règles admin/archivage | fait |
 | M3 | thème Noël, shell, navigation, placeholders, tests | fait |
-| M4 | Cadeaux : API + UI | à faire |
-| M5 | Frais annexes : API + UI | à faire |
-| M6 | Récapitulatif : API + UI | à faire |
-| M7 | Repas : API + UI | à faire |
-| M8 | finitions, accessibilité, déploiement | à faire |
+| M4 | Cadeaux : API + UI | fait |
+| M5 | Frais annexes : API + UI | fait |
+| M6 | Récapitulatif : API + UI | fait |
+| M7 | Repas : API + UI | fait |
+| M8 | finitions, CI, tests front, déploiement | fait (E2E Keycloak à rejouer avec Docker) |
 
 ## 16. Hors périmètre et évolutions
 
@@ -463,8 +552,9 @@ volume `/data`.
 
 ## 17. Points ouverts
 
-- Faut-il autoriser tous les membres à supprimer une dépense, ou réserver la
-  suppression à son créateur et aux admins ? La v1 fait confiance à la famille.
-- Faut-il un mode « Noël clôturé » en lecture seule ? Reporté avec le
-  multi-années.
-- Faut-il un lien direct « ajouter ce repas aux frais annexes » ? Reporté M7/M8.
+- **Suppression** : décidé — tout membre authentifié peut supprimer un cadeau
+  ou un frais (D9). Une restriction au créateur ou aux admins pourra être
+  ajoutée si l'usage le justifie.
+- **Mode « Noël clôturé » en lecture seule** : reporté avec le multi-années.
+- **Lien direct « ajouter ce repas aux frais annexes »** : reporté ; les achats
+  se saisissent dans l'onglet Frais annexes.

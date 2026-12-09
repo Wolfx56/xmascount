@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Wolfx56/xmascount/internal/auth"
+	"github.com/Wolfx56/xmascount/internal/domain"
 	"github.com/Wolfx56/xmascount/internal/store"
 	"github.com/Wolfx56/xmascount/web"
 )
@@ -34,6 +35,39 @@ func New(st *store.Store, a *auth.Auth, logger *slog.Logger) *gin.Engine {
 	members.POST("", requireAdmin(), createMember(st, logger))
 	members.PATCH("/:id", requireAdmin(), updateMember(st, logger))
 	members.DELETE("/:id", requireAdmin(), archiveMember(st, logger))
+
+	gifts := api.Group("/gifts")
+	gifts.GET("", listExpenses(st, domain.KindGift, "gifts"))
+	gifts.POST("", createExpense(st, logger, domain.KindGift))
+	gifts.PATCH("/:id", updateExpense(st, logger, domain.KindGift))
+	gifts.DELETE("/:id", deleteExpense(st, logger, domain.KindGift))
+
+	expenses := api.Group("/expenses")
+	expenses.GET("", listExpenses(st, domain.KindExtra, "expenses"))
+	expenses.POST("", createExpense(st, logger, domain.KindExtra))
+	expenses.PATCH("/:id", updateExpense(st, logger, domain.KindExtra))
+	expenses.DELETE("/:id", deleteExpense(st, logger, domain.KindExtra))
+
+	api.GET("/recap", recapHandler(st))
+
+	mealDays := api.Group("/meal-days")
+	mealDays.GET("", listMealDays(st))
+	mealDays.POST("", createMealDay(st, logger))
+	mealDays.PATCH("/:id", updateMealDay(st, logger))
+	mealDays.DELETE("/:id", deleteMealDay(st, logger))
+	mealDays.PATCH("/:id/move", moveMealDay(st, logger))
+	mealDays.POST("/:id/meals", createMeal(st, logger))
+
+	meals := api.Group("/meals")
+	meals.PATCH("/:id", updateMeal(st, logger))
+	meals.DELETE("/:id", deleteMeal(st, logger))
+	meals.PATCH("/:id/move", moveMeal(st, logger))
+	meals.POST("/:id/items", createMealItem(st, logger))
+
+	mealItems := api.Group("/meal-items")
+	mealItems.PATCH("/:id", updateMealItem(st, logger))
+	mealItems.DELETE("/:id", deleteMealItem(st, logger))
+	mealItems.PATCH("/:id/move", moveMealItem(st, logger))
 
 	ui := web.Handler()
 	r.NoRoute(func(c *gin.Context) {

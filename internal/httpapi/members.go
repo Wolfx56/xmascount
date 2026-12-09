@@ -47,8 +47,10 @@ func meHandler(st *store.Store) gin.HandlerFunc {
 
 func listMembers(st *store.Store) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		user := auth.UserFrom(c)
-		members, err := st.ListMembers(c.Request.Context(), user.IsAdmin)
+		// Every authenticated member can read the full family list (including
+		// archived members) so old expenses can always resolve names and colors.
+		// Only admins can mutate it.
+		members, err := st.ListMembers(c.Request.Context(), true)
 		if err != nil {
 			writeStoreError(c, err, "listing members", nil)
 			return
@@ -268,6 +270,8 @@ func writeStoreError(c *gin.Context, err error, action string, logger *slog.Logg
 		fail(c, http.StatusConflict, "last_admin", "Au moins un administrateur actif est requis.")
 	case errors.Is(err, store.ErrInactive):
 		fail(c, http.StatusForbidden, "inactive", "Ce membre est inactif.")
+	case errors.Is(err, store.ErrInvalidShares):
+		fail(c, http.StatusBadRequest, "invalid_split", "La répartition des parts est invalide.")
 	default:
 		if logger != nil {
 			logger.Error(action, "error", err.Error())

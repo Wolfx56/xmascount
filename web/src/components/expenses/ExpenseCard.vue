@@ -1,0 +1,177 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import {
+  ExternalLinkIcon,
+  GiftIcon,
+  PencilIcon,
+  ReceiptTextIcon,
+  Trash2Icon,
+} from '@lucide/vue'
+
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { formatEuros, formatShortDate, initials, textColorFor } from '@/lib/format'
+import type { Expense, Member } from '@/lib/types'
+
+const props = defineProps<{
+  expense: Expense
+  members: Member[]
+  kind: 'gift' | 'extra'
+}>()
+
+const emit = defineEmits<{
+  edit: [expense: Expense]
+  remove: [expense: Expense]
+}>()
+
+const memberById = computed(() => new Map(props.members.map((member) => [member.id, member])))
+const payer = computed(() => memberById.value.get(props.expense.payerId))
+const recipient = computed(() => {
+  if (props.expense.recipientMemberId) {
+    return memberById.value.get(props.expense.recipientMemberId)?.name ?? 'Membre inconnu'
+  }
+  return props.expense.recipientName ?? ''
+})
+const participants = computed(() =>
+  props.expense.shares
+    .map((share) => ({
+      ...share,
+      member: memberById.value.get(share.memberId),
+    }))
+    .filter((entry) => Boolean(entry.member)),
+)
+const visibleParticipants = computed(() => participants.value.slice(0, 4))
+const extraParticipants = computed(() => Math.max(0, participants.value.length - 4))
+
+const statusLabel: Record<string, string> = {
+  idea: 'Idée',
+  bought: 'Acheté',
+  wrapped: 'Emballé',
+}
+const categoryLabel: Record<string, string> = {
+  deco: 'Décoration',
+  transport: 'Transport',
+  drinks: 'Boissons',
+  packaging: 'Emballage',
+  other: 'Autre',
+}
+const statusVariant = computed(() => {
+  switch (props.expense.status) {
+    case 'bought':
+      return 'secondary'
+    case 'wrapped':
+      return 'default'
+    default:
+      return 'outline'
+  }
+})
+</script>
+
+<template>
+  <article class="christmas-card flex flex-col gap-3 p-4 transition-shadow hover:shadow-md">
+    <div class="flex items-start gap-3">
+      <span
+        class="grid size-10 shrink-0 place-items-center rounded-xl"
+        :class="kind === 'gift' ? 'bg-primary/10 text-primary' : 'bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary'"
+      >
+        <GiftIcon v-if="kind === 'gift'" class="size-5" />
+        <ReceiptTextIcon v-else class="size-5" />
+      </span>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-start justify-between gap-2">
+          <h3 class="truncate font-medium leading-tight">{{ expense.title }}</h3>
+          <p class="shrink-0 font-heading text-xl font-semibold tabular-nums">{{ formatEuros(expense.amountCents) }}</p>
+        </div>
+        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <span>{{ formatShortDate(expense.spentOn) }}</span>
+          <span aria-hidden="true">·</span>
+          <Badge v-if="kind === 'gift'" :variant="statusVariant" class="h-5">
+            {{ statusLabel[expense.status ?? 'idea'] }}
+          </Badge>
+          <Badge v-else variant="outline" class="h-5">{{ categoryLabel[expense.category ?? 'other'] }}</Badge>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <span v-if="kind === 'gift'" class="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
+        <span class="text-xs uppercase tracking-wide">Pour</span>
+        <span class="truncate font-medium text-foreground">{{ recipient || 'Non précisé' }}</span>
+      </span>
+      <span class="inline-flex items-center gap-1.5 text-muted-foreground">
+        <span class="text-xs uppercase tracking-wide">Payé par</span>
+        <template v-if="payer">
+          <Avatar class="size-5">
+            <AvatarFallback
+              :style="{ backgroundColor: payer.color, color: textColorFor(payer.color) }"
+              class="text-[9px] font-semibold"
+            >
+              {{ initials(payer.name) }}
+            </AvatarFallback>
+          </Avatar>
+          <span class="font-medium text-foreground">{{ payer.name }}</span>
+        </template>
+        <span v-else>—</span>
+      </span>
+    </div>
+
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex min-w-0 items-center gap-1.5">
+        <div class="flex -space-x-2">
+          <Avatar
+            v-for="entry in visibleParticipants"
+            :key="entry.memberId"
+            class="size-7 ring-2 ring-card"
+            :title="`${entry.member?.name} : ${formatEuros(entry.shareCents)}`"
+          >
+            <AvatarFallback
+              :style="{ backgroundColor: entry.member?.color, color: textColorFor(entry.member?.color ?? '') }"
+              class="text-[10px] font-semibold"
+            >
+              {{ initials(entry.member?.name ?? '?') }}
+            </AvatarFallback>
+          </Avatar>
+          <span
+            v-if="extraParticipants > 0"
+            class="grid size-7 place-items-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground ring-2 ring-card"
+          >
+            +{{ extraParticipants }}
+          </span>
+        </div>
+        <span class="truncate text-xs text-muted-foreground">
+          {{ participants.length }} participant{{ participants.length > 1 ? 's' : '' }}
+        </span>
+      </div>
+
+      <div class="flex shrink-0 gap-0.5">
+        <Button
+          v-if="expense.url"
+          variant="ghost"
+          size="icon-sm"
+          as="a"
+          :href="expense.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Ouvrir le lien"
+        >
+          <ExternalLinkIcon class="size-4" />
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Modifier" @click="emit('edit', expense)">
+          <PencilIcon class="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          class="text-destructive hover:text-destructive"
+          aria-label="Supprimer"
+          @click="emit('remove', expense)"
+        >
+          <Trash2Icon class="size-4" />
+        </Button>
+      </div>
+    </div>
+
+    <p v-if="expense.notes" class="line-clamp-2 text-xs text-muted-foreground">{{ expense.notes }}</p>
+  </article>
+</template>

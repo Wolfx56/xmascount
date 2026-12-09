@@ -5,10 +5,13 @@ Guide des agents IA travaillant dans ce dépôt.
 ## Statut du projet
 
 Xmascount est une application familiale de gestion des cadeaux et repas de
-Noël. Le socle (M0–M3) est en place : serveur Gin, front Vue embarqué, SQLite,
-authentification Keycloak BFF et CRUD Famille. Les onglets Cadeaux, Frais
-annexes, Récapitulatif et Repas sont des placeholders qui doivent être
-implémentés dans cet ordre.
+Noël. Les lots M0–M8 sont en place : serveur Gin, front Vue embarqué, SQLite,
+authentification Keycloak BFF, CRUD Famille, Cadeaux, Frais annexes,
+Récapitulatif et Repas. Les montants sont en centimes, la répartition est
+calculée côté serveur et vérifiée par des tests Go et Vitest.
+
+Les prochains chantiers sont les évolutions du §16 de la spec (multi-années,
+export, notifications), pas des fonctionnalités manquantes de la v1.
 
 **Source de vérité : [`doc/specification.md`](doc/specification.md).** Lire les
 sections concernées avant toute implémentation. Toute déviation doit être
@@ -40,7 +43,7 @@ consignée dans [`DECISIONS.md`](DECISIONS.md).
 - Go 1.26, Gin 1.12, `modernc.org/sqlite`, `coreos/go-oidc/v3`,
   `golang.org/x/oauth2`.
 - Vue 3.5, Vite 8, TypeScript strict, Pinia, vue-router, Tailwind CSS 4,
-  shadcn-vue (style `vega`, base Reka UI), `@lucide/vue`, `vue-sonner`.
+  shadcn-vue (style `vega`, base Reka UI), `@lucide/vue`, `vue-sonner`, Vitest.
 - Front statique embarqué dans le binaire via `//go:embed all:dist`.
 - Keycloak : realm `XMASCOUNT`, client confidentiel `xmascount-web`.
 
@@ -55,7 +58,7 @@ make run                  # build complet + binaire embarqué (:8080)
 make build                # front + bin/xmascount
 make build-for-linux      # Linux (LINUX_ARCH=amd64 par défaut)
 make build-for-linux-all  # Linux amd64 + arm64
-make test                 # go vet + tests Go + vue-tsc
+make test                 # go vet + tests Go + tests front + vue-tsc
 make test-go
 make test-web
 make lint                 # golangci-lint
@@ -73,12 +76,18 @@ Chargement de l'environnement : les cibles Make sourcent `.env` (créé depuis
 cmd/server/         main, flags, démarrage/arrêt
 internal/config/    env -> Config typée, validation
 internal/auth/      OIDC discovery, PKCE, sessions, CSRF, middleware
-internal/domain/    modèles + ComputeRecap (pur, testé)
-internal/store/     SQLite, migrations, requêtes
+internal/domain/    modèles + répartition + ComputeRecap (pur, testé)
+internal/store/     SQLite, migrations, requêtes membres/sessions/dépenses/repas
 internal/httpapi/   Gin, handlers, DTO, validation, erreurs
+  expenses.go       cadeaux + frais annexes
+  recap.go          soldes et règlements
+  meals.go          jours, repas et plats
 internal/version/   version injectée
 web/                front Vue + embed.go + handler.go SPA
+  src/components/expenses/  formulaire et carte de dépense
+  src/components/meals/     formulaire jour/repas/plat
 deploy/keycloak/    realm de dev
+.github/workflows/  CI Go + Web
 ```
 
 Flux d'une requête : Gin → middlewares (logs, sécurité, CSRF) → auth
@@ -93,9 +102,17 @@ Flux d'une requête : Gin → middlewares (logs, sécurité, CSRF) → auth
 - Les services et le domaine restent testables sans HTTP ; les handlers ne
   contiennent pas de calcul métier complexe.
 - Erreurs de store sentinelles (`ErrNotFound`, `ErrEmailExists`,
-  `ErrLastAdmin`, `ErrInactive`) et mapping centralisé dans
+  `ErrLastAdmin`, `ErrInactive`, `ErrInvalidShares`) et mapping centralisé dans
   `internal/httpapi/errors.go`.
 - DTO JSON : `camelCase`, montants suffixés `Cents`, dates ISO 8601.
+- Toute lecture de membres renvoie la liste complète (actifs + archivés) pour
+  résoudre les noms des anciennes dépenses ; les formulaires filtrent sur
+  `active`.
+- Les `PATCH` de cadeaux/frais remplacent tous les champs éditables et les
+  parts ; le serveur recalcule ou valide la répartition puis vérifie
+  `Σ parts = montant`.
+- Le réordonnancement des repas passe par les endpoints `/:id/move` avec
+  `{direction:"up"|"down"}` ; ne pas exposer de position brute au front.
 - Logs structurés `slog`, jamais de secret ni de token.
 
 ## Conventions front
@@ -105,7 +122,10 @@ Flux d'une requête : Gin → middlewares (logs, sécurité, CSRF) → auth
   modifier sans raison. Le thème passe par les variables CSS de
   `src/style.css`.
 - Les composants métier vivent dans `src/views/` et
-  `src/components/{layout,common}/`.
+  `src/components/{layout,common,expenses,meals}/`.
+- Les helpers monétaires (`parseEuroToCents`, `splitEqually`) vivent dans
+  `src/lib/money.ts` et doivent rester alignés sur `internal/domain/expense.go`.
+  Toute modification de la règle de reste doit mettre à jour les deux tests.
 - Client API typé dans `src/lib/api.ts` ; types partagés dans
   `src/lib/types.ts`.
 - Toute nouvelle route front doit être ajoutée à `src/router.ts` et à la
@@ -127,7 +147,7 @@ Flux d'une requête : Gin → middlewares (logs, sécurité, CSRF) → auth
 
 ## Definition of done
 
-1. `make test` vert (vet, tests Go, `vue-tsc`).
+1. `make test` vert (vet, tests Go, tests front, `vue-tsc`).
 2. `make build` produit `bin/xmascount` et le binaire sert le front.
 3. Les nouveaux cas métier sont couverts par des tests (domaine et/ou store et/ou
    HTTP).
