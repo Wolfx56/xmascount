@@ -17,14 +17,14 @@ const (
 
 // DefaultColors is the Christmas palette offered when creating a member.
 var DefaultColors = []string{
-	"#9E1B32", // rouge Noël
-	"#14532D", // vert sapin
-	"#C9A227", // doré
-	"#7C3AED", // prune
-	"#0F766E", // émeraude
-	"#B45309", // cuivre
-	"#1D4ED8", // bleu nuit
-	"#9D174D", // framboise
+	"#9E1B32", // Christmas red
+	"#14532D", // fir green
+	"#C9A227", // gold
+	"#7C3AED", // plum
+	"#0F766E", // emerald
+	"#B45309", // copper
+	"#1D4ED8", // midnight blue
+	"#9D174D", // raspberry
 }
 
 // Member is a person taking part in Christmas.

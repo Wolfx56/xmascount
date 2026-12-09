@@ -1,52 +1,49 @@
-# Politique de sécurité
+# Security Policy
 
-Xmascount gère des dépenses, des parts et des sessions d'authentification.
-Merci de signaler toute faille de manière responsable et **jamais dans une
-issue publique**.
+Xmascount handles expenses, shares and authentication sessions. Please report
+any vulnerability responsibly and **never in a public issue**.
 
-## Versions supportées
+## Supported versions
 
-Les correctifs de sécurité sont appliqués sur `main` et sur la dernière
-version publiée (tag ou image Docker).
+Security fixes are applied to `main` and to the latest published release
+(tag or Docker image).
 
-## Signaler une vulnérabilité
+## Reporting a vulnerability
 
-Utilisez le **signalement privé GitHub** :
+Use the **GitHub private advisory**:
 
 <https://github.com/Wolfx56/xmascount/security/advisories/new>
 
-Merci d'inclure :
+Please include:
 
-- une description du problème et de son impact ;
-- les étapes de reproduction ou une preuve de concept ;
-- la version ou le commit concerné ;
-- votre environnement (binaire, Docker, `make dev`, mode `none` ou `oidc`).
+- a description of the issue and its impact;
+- reproduction steps or a proof of concept;
+- the affected version or commit;
+- your environment (binary, Docker, `make dev`, `none` or `oidc` mode).
 
-N'ouvrez pas d'issue publique et ne publiez pas les détails avant qu'un
-correctif ou un contournement ait été discuté.
+Do not open a public issue and do not publish details before a fix or
+workaround has been discussed.
 
-## Périmètre
+## Scope
 
-Sont particulièrement concernés :
+Areas of particular concern:
 
-- l'authentification OIDC, les sessions HttpOnly et le contrôle CSRF
-  (`Origin`) ;
-- les permissions (admin, dernier admin actif, archivage) ;
-- le masquage des cadeaux et des idées cadeaux ;
-- les invariants financiers (`Σ parts = montant`, `Σ soldes = 0`) ;
-- les accès à la base SQLite et aux fichiers de sauvegarde.
+- OIDC authentication, HttpOnly sessions and the CSRF (`Origin`) check;
+- permissions (admin, last active admin, archiving);
+- gift and gift idea hiding;
+- financial invariants (`Σ shares = amount`, `Σ balances = 0`);
+- access to the SQLite database and backup files.
 
-## Hors périmètre
+## Out of scope
 
-- Les identifiants de développement (`alice`/`bob`, `admin`/`admin`,
-  `dev-xmascount-secret`) : ils sont publics et strictement réservés au
-  développement local.
-- `XMAS_AUTH_MODE=none` : mode de développement qui crée un administrateur
-  implicite. L'utiliser en production est une erreur de configuration.
-- Les rapports d'analyse automatique sans impact démontré.
+- Development credentials (`alice`/`bob`, `admin`/`admin`,
+  `dev-xmascount-secret`): they are public and strictly reserved for local
+  development.
+- `XMAS_AUTH_MODE=none`: a development mode that creates an implicit
+  administrator. Using it in production is a configuration error.
+- Automated analysis reports without demonstrated impact.
 
-## Engagement
+## Commitment
 
-Le projet est maintenu sur un temps bénévole : il n'y a pas de SLA, mais les
-signalements sérieux sont traités en priorité et les crédits sont donnés dans
-la mesure du possible.
+The project is maintained on a volunteer basis: there is no SLA, but serious
+reports are handled as a priority and credit is given where possible.

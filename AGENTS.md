@@ -1,194 +1,194 @@
 # AGENTS.md
 
-Guide des agents IA travaillant dans ce dépôt.
+Guide for AI agents working in this repository.
 
-## Statut du projet
+## Project status
 
-Xmascount est une application familiale de gestion des cadeaux et repas de
-Noël. Les lots M0–M9 sont en place : serveur Gin, front Vue embarqué, SQLite,
-authentification Keycloak BFF, CRUD Famille, Cadeaux, Idées cadeaux, Frais
-annexes, Récapitulatif et Repas. Les montants sont en centimes, la répartition
-est calculée côté serveur et vérifiée par des tests Go et Vitest.
+Xmascount is a family app for managing Christmas gifts and meals. Batches
+M0–M9 are in place: Gin server, embedded Vue front end, SQLite, Keycloak BFF
+authentication, CRUD for Family, Gifts, Gift ideas, Extra expenses, Summary
+and Meals. Amounts are in cents, splitting is computed server-side and
+verified by Go and Vitest tests.
 
-Les prochains chantiers sont les évolutions du §16 de la spec (multi-années,
-export, notifications), pas des fonctionnalités manquantes de la v1.
+The next work items are the evolutions in §16 of the spec (multi-year,
+export, notifications), not missing v1 features.
 
-**Source de vérité : [`doc/specification.md`](doc/specification.md).** Lire les
-sections concernées avant toute implémentation. Toute déviation doit être
-consignée dans [`DECISIONS.md`](DECISIONS.md).
+**Source of truth: [`doc/specification.md`](doc/specification.md).** Read the
+relevant sections before any implementation. Any deviation must be recorded in
+[`DECISIONS.md`](DECISIONS.md).
 
-## Règles dures
+## Hard rules
 
-- **Périmètre mono-année** : pas de colonne `year`/`season` en v1. Le
-  multi-années est une évolution documentée, pas une initiative.
-- **Monnaie** : tout est en **centimes entiers**. Jamais de `float`, jamais de
-  division monétaire en front. L'affichage seul convertit en euros.
-- **Invariants** : `Σ shares = amount_cents` et `Σ soldes = 0`. Toute nouvelle
-  fonctionnalité financière doit les préserver et être testée.
-- **SQLite uniquement**, via `modernc.org/sqlite`, pas d'ORM, pas de PostgreSQL.
-  Une seule instance applicative ; WAL + `busy_timeout`.
-- **Migrations additives** : ne jamais modifier une migration déjà appliquée.
-  Ajouter `0006_*.sql` (les migrations 0001–0005 existent).
-- **Masquage des cadeaux** : liste noire `expense_hidden_members` et
-  destinataires dans `expense_recipients`, uniquement pour `kind='gift'`. Les
-  destinataires sont masqués automatiquement sauf s'ils sont payeur ou
-  participant (achat pour soi permis). L'éditeur qui se choisit comme
-  destinataire doit aussi être impliqué afin de ne pas se masquer lui-même.
-  Un membre explicitement masqué ne peut être ni payeur ni participant ; aucun
-  bypass admin. Les soldes, totaux et règlements du récap restent globaux, seul
-  le détail visible est filtré.
-- **Comptes communs** : une dépense peut avoir un ou deux payeurs. Deux payeurs
-  avancent chacun exactement la moitié, avec le centime impair au plus petit
-  identifiant ; le domaine conserve les contributions en centimes et vérifie
-  que `Σ contributions payées = amount_cents`.
-- **Statut cadeau supprimé** : ne pas réintroduire `idea/bought/wrapped` ni la
-  colonne `status` (migration 0003).
-- **Auth** : session HttpOnly côté serveur (BFF). Aucun token OIDC dans le
-  navigateur. Toute écriture passe par le contrôle CSRF `Origin`.
-- **Permissions** : tout membre connecté gère le contenu partagé ; seul un
-  admin gère la Famille. Toujours conserver au moins un admin actif.
-- **Aucun secret commité** : variables d'environnement uniquement. Les
-  identifiants du realm de dev sont explicitement non-production.
-- **Ne pas casser le build** : `make test` doit passer avant de considérer une
-  tâche terminée.
+- **Single-year scope**: no `year`/`season` column in v1. Multi-year support is
+  a documented evolution, not an initiative.
+- **Currency**: everything is in **integer cents**. Never `float`, never
+  monetary division in the front end. Only display converts to euros.
+- **Invariants**: `Σ shares = amount_cents` and `Σ balances = 0`. Any new
+  financial feature must preserve them and be tested.
+- **SQLite only**, via `modernc.org/sqlite`, no ORM, no PostgreSQL. A single
+  application instance; WAL + `busy_timeout`.
+- **Additive migrations**: never modify an already applied migration. Add
+  `0006_*.sql` (migrations 0001–0005 exist).
+- **Gift hiding**: blocklist `expense_hidden_members` and recipients in
+  `expense_recipients`, only for `kind='gift'`. Recipients are hidden
+  automatically unless they are payer or participant (buying for oneself is
+  allowed). The editor choosing themselves as recipient must also be involved
+  so as not to hide the gift from themselves. An explicitly hidden member
+  cannot be payer or participant; no admin bypass. Balances, totals and
+  settlements in the summary remain global; only the visible detail is
+  filtered.
+- **Shared accounts**: an expense can have one or two payers. Two payers each
+  advance exactly half, with the odd cent going to the smallest identifier;
+  the domain keeps contributions in cents and verifies that
+  `Σ paid contributions = amount_cents`.
+- **Deleted gift status**: do not reintroduce `idea/bought/wrapped` or the
+  `status` column (migration 0003).
+- **Auth**: server-side HttpOnly session (BFF). No OIDC token in the browser.
+  Every write goes through the CSRF `Origin` check.
+- **Permissions**: any authenticated member manages shared content; only an
+  admin manages the Family. Always keep at least one active admin.
+- **No committed secrets**: environment variables only. The development realm
+  credentials are explicitly non-production.
+- **Language boundary**: UI copy (including API error messages rendered by
+  the front end) is French; documentation, code, comments and tooling are
+  English. Do not translate user-facing messages.
+- **Do not break the build**: `make test` must pass before a task is
+  considered done.
 
 ## Stack
 
 - Go 1.26, Gin 1.12, `modernc.org/sqlite`, `coreos/go-oidc/v3`,
   `golang.org/x/oauth2`.
-- Vue 3.5, Vite 8, TypeScript strict, Pinia, vue-router, Tailwind CSS 4,
-  shadcn-vue (style `vega`, base Reka UI), `@lucide/vue`, `vue-sonner`, Vitest.
-- Front statique embarqué dans le binaire via `//go:embed all:dist`.
-- Keycloak : realm `XMASCOUNT`, client confidentiel `xmascount-web`.
+- Vue 3.5, Vite 8, strict TypeScript, Pinia, vue-router, Tailwind CSS 4,
+  shadcn-vue (`vega` style, Reka UI base), `@lucide/vue`, `vue-sonner`, Vitest.
+- Static front end embedded in the binary via `//go:embed all:dist`.
+- Keycloak: realm `XMASCOUNT`, confidential client `xmascount-web`.
 
-## Commandes
+## Commands
 
 ```bash
 make dev                  # Go (:8080) + Vite (:5173), auth none
-make dev-oidc             # idem, avec Keycloak
-make server               # serveur Go seul
-make web-dev              # Vite seul
-make run                  # build complet + binaire embarqué (:8080)
-make build                # front + bin/xmascount
-make build-for-linux      # Linux (LINUX_ARCH=amd64 par défaut)
+make dev-oidc             # same, with Keycloak
+make server               # Go server only
+make web-dev              # Vite only
+make run                  # full build + embedded binary (:8080)
+make build                # front end + bin/xmascount
+make build-for-linux      # Linux (LINUX_ARCH=amd64 by default)
 make build-for-linux-all  # Linux amd64 + arm64
-make test                 # go vet + tests Go + tests front + vue-tsc
+make test                 # go vet + Go tests + front tests + vue-tsc
 make test-go
 make test-web
 make lint                 # golangci-lint
-make keycloak-up          # Keycloak de dev (:8081)
-make docker-up            # stack complète (profil full)
-make db-reset             # supprime la base de dev (confirmation)
+make keycloak-up          # development Keycloak (:8081)
+make docker-up            # full stack (full profile)
+make db-reset             # deletes the development database (confirmation)
 ```
 
-Chargement de l'environnement : les cibles Make sourcent `.env` (créé depuis
-`.env.example`). Le binaire ne lit pas `.env` lui-même.
+Environment loading: Make targets source `.env` (created from
+`.env.example`). The binary does not read `.env` itself.
 
 ## Architecture
 
 ```text
-cmd/server/         main, flags, démarrage/arrêt
-internal/config/    env -> Config typée, validation
+cmd/server/         main, flags, startup/shutdown
+internal/config/    env -> typed Config, validation
 internal/auth/      OIDC discovery, PKCE, sessions, CSRF, middleware
-internal/domain/    modèles + répartition + ComputeRecap (pur, testé)
-internal/store/     SQLite, migrations, requêtes membres/sessions/dépenses/repas
-internal/httpapi/   Gin, handlers, DTO, validation, erreurs
-  expenses.go       cadeaux + frais annexes
-  recap.go          soldes et règlements
-  meals.go          jours, repas et plats
-internal/version/   version injectée
-web/                front Vue + embed.go + handler.go SPA
-  src/components/expenses/  formulaire et carte de dépense
-  src/components/meals/     formulaire jour/repas/plat
-deploy/keycloak/    realm de dev
-.github/workflows/  CI Go + Web
+internal/domain/    models + splitting + ComputeRecap (pure, tested)
+internal/store/     SQLite, migrations, member/session/expense/meal queries
+internal/httpapi/   Gin, handlers, DTOs, validation, errors
+  expenses.go       gifts + extra expenses
+  recap.go          balances and settlements
+  meals.go          days, meals and dishes
+internal/version/   injected version
+web/                Vue front end + embed.go + handler.go
+  src/components/expenses/  expense form and card
+  src/components/meals/     day/meal/dish form
+deploy/keycloak/    development realm
+.github/workflows/  Go + Web CI
 ```
 
-Flux d'une requête : Gin → middlewares (logs, sécurité, CSRF) → auth
-(cookie/session) → handler → store → SQLite. Le front appelle `/api/v1/*` avec
-`credentials: same-origin`.
+Request flow: Gin → middlewares (logs, security, CSRF) → auth
+(cookie/session) → handler → store → SQLite. The front end calls `/api/v1/*`
+with `credentials: same-origin`.
 
-## Conventions Go
+## Go conventions
 
-- `gofmt` obligatoire. `go vet ./...` avant tout commit.
-- Pas d'ORM : `database/sql`, requêtes paramétrées.
-- Les écritures multi-tables passent par une transaction.
-- Les services et le domaine restent testables sans HTTP ; les handlers ne
-  contiennent pas de calcul métier complexe.
-- Erreurs de store sentinelles (`ErrNotFound`, `ErrEmailExists`,
-  `ErrLastAdmin`, `ErrInactive`, `ErrInvalidShares`) et mapping centralisé dans
+- `gofmt` required. `go vet ./...` before any commit.
+- No ORM: `database/sql`, parameterized queries.
+- Multi-table writes go through a transaction.
+- Services and the domain remain testable without HTTP; handlers do not
+  contain complex business logic.
+- Sentinel store errors (`ErrNotFound`, `ErrEmailExists`, `ErrLastAdmin`,
+  `ErrInactive`, `ErrInvalidShares`) and centralized mapping in
   `internal/httpapi/errors.go`.
-- DTO JSON : `camelCase`, montants suffixés `Cents`, dates ISO 8601.
-- Toute lecture de membres renvoie la liste complète (actifs + archivés) pour
-  résoudre les noms des anciennes dépenses ; les formulaires filtrent sur
-  `active`.
-- Les `PATCH` de cadeaux/frais remplacent tous les champs éditables et les
-  parts ; le serveur recalcule ou valide la répartition puis vérifie
-  `Σ parts = montant`.
-- Le réordonnancement des repas passe par les endpoints `/:id/move` avec
-  `{direction:"up"|"down"}` ; ne pas exposer de position brute au front.
-- Logs structurés `slog`, jamais de secret ni de token.
+- JSON DTOs: `camelCase`, amounts suffixed `Cents`, ISO 8601 dates.
+- Any member read returns the full list (active + archived) so names of old
+  expenses can be resolved; forms filter on `active`.
+- Gift/extra-expense `PATCH` requests replace all editable fields and shares;
+  the server recalculates or validates the split then checks
+  `Σ shares = amount`.
+- Meal reordering uses the `/:id/move` endpoints with
+  `{direction:"up"|"down"}`; do not expose raw positions to the front end.
+- Structured logs with `slog`, never secrets or tokens.
 
-## Conventions front
+## Front-end conventions
 
-- `<script setup lang="ts">`, Composition API, TypeScript strict.
-- Les composants shadcn-vue dans `src/components/ui/` sont générés : ne pas les
-  modifier sans raison. Le thème passe par les variables CSS de
+- `<script setup lang="ts">`, Composition API, strict TypeScript.
+- shadcn-vue components in `src/components/ui/` are generated: do not modify
+  them without reason. The theme goes through the CSS variables in
   `src/style.css`.
-- Les composants métier vivent dans `src/views/` et
+- Business components live in `src/views/` and
   `src/components/{layout,common,expenses,meals}/`.
-- Les helpers monétaires (`parseEuroToCents`, `splitEqually`) vivent dans
-  `src/lib/money.ts` et doivent rester alignés sur `internal/domain/expense.go`.
-  Toute modification de la règle de reste doit mettre à jour les deux tests.
-- Client API typé dans `src/lib/api.ts` ; types partagés dans
-  `src/lib/types.ts`.
-- Toute nouvelle route front doit être ajoutée à `src/router.ts` et à la
-  navigation de `AppShell.vue` si elle est visible.
-- Libellés UI en **français**, code et commentaires en anglais.
-- Accessibilité : labels, focus visible, navigation clavier, contrastes AA.
-- Mobile-first : tester à 375 px de large.
-- Le doré ne doit pas servir de couleur de texte courant sur fond crème.
+- Money helpers (`parseEuroToCents`, `splitEqually`) live in
+  `src/lib/money.ts` and must stay aligned with `internal/domain/expense.go`.
+  Any change to the remainder rule must update both tests.
+- Typed API client in `src/lib/api.ts`; shared types in `src/lib/types.ts`.
+- Any new front route must be added to `src/router.ts` and to the navigation
+  in `AppShell.vue` if it is visible.
+- UI labels in **French**; code, comments, documentation and tooling in
+  English.
+- Accessibility: labels, visible focus, keyboard navigation, AA contrast.
+- Mobile-first: test at 375 px wide.
+- Gold must not be used as the regular text color on a cream background.
 
-## Auth et sécurité
+## Auth and security
 
-- Le navigateur ne reçoit qu'un cookie `xmascount_session`.
-- `GET /api/v1/me` renvoie le membre et `isAdmin`.
-- Le middleware recharge le membre à chaque requête : une promotion ou un
-  archivage prend effet immédiatement.
-- Les routes admin utilisent `requireAdmin()` ; ne jamais se fier au front.
-- En mode `none`, un membre « Dev » admin est créé automatiquement. C'est un
-  mode développement uniquement.
+- The browser only receives an `xmascount_session` cookie.
+- `GET /api/v1/me` returns the member and `isAdmin`.
+- The middleware reloads the member on every request: a promotion or
+  archiving takes effect immediately.
+- Admin routes use `requireAdmin()`; never trust the front end.
+- In `none` mode, an admin "Dev" member is created automatically. This is a
+  development-only mode.
 
 ## Definition of done
 
-1. `make test` vert (vet, tests Go, tests front, `vue-tsc`).
-2. `make build` produit `bin/xmascount` et le binaire sert le front.
-3. Les nouveaux cas métier sont couverts par des tests (domaine et/ou store et/ou
-   HTTP).
-4. `doc/specification.md` et `README.md` sont à jour si le comportement change.
-5. Pas de secret, pas de `web/dist` commité, pas de base `.db` commitée.
-6. Le parcours manuel `make dev` fonctionne (ou `make dev-oidc` si l'auth est
-   concernée).
+1. `make test` passes (vet, Go tests, front tests, `vue-tsc`).
+2. `make build` produces `bin/xmascount` and the binary serves the front end.
+3. New business cases are covered by tests (domain and/or store and/or HTTP).
+4. `doc/specification.md` and `README.md` are up to date if behavior changes.
+5. No secret, no committed `web/dist`, no committed `.db` database.
+6. The manual `make dev` flow works (or `make dev-oidc` if auth is involved).
 
-## Ajouter une fonctionnalité — checklist
+## Adding a feature — checklist
 
-1. Mettre à jour la spec (section onglet, API, règles métier).
-2. Si le schéma change : nouvelle migration `000N_*.sql`, jamais modifier
-   l'ancienne.
-3. Ajouter les modèles/business rules dans `internal/domain` + tests.
-4. Ajouter les requêtes dans `internal/store` + tests.
-5. Ajouter les handlers dans `internal/httpapi` + tests, avec validation et
+1. Update the spec (tab section, API, business rules).
+2. If the schema changes: new migration `000N_*.sql`, never modify the old
+   one.
+3. Add models/business rules in `internal/domain` + tests.
+4. Add queries in `internal/store` + tests.
+5. Add handlers in `internal/httpapi` + tests, with validation and
    permissions.
-6. Ajouter les types et méthodes dans `web/src/lib/api.ts`.
-7. Construire la vue et les composants ; mettre à jour le routeur/nav.
-8. Vérifier le rendu mobile, le mode sombre et les états vide/erreur/chargement.
-9. Mettre à jour README/spec et lancer `make test` + `make build`.
+6. Add types and methods in `web/src/lib/api.ts`.
+7. Build the view and components; update the router/nav.
+8. Check mobile rendering, dark mode and empty/error/loading states.
+9. Update README/spec and run `make test` + `make build`.
 
-## Limites connues
+## Known limits
 
-- Mono-année : un seul Noël, pas d'historique.
-- Une seule instance : SQLite et processus unique.
-- Les repas n'ont pas de montant ; les achats vont dans les frais annexes.
-- L'heuristique de règlement est simple, pas mathématiquement minimale.
-- Les identifiants Keycloak de dev (`alice`/`bob`, secret du client) ne doivent
-  jamais être réutilisés en production.
+- Single-year: one Christmas, no history.
+- Single instance: SQLite and a single process.
+- Meals have no amount; purchases go to extra expenses.
+- The settlement heuristic is simple, not mathematically minimal.
+- Development Keycloak credentials (`alice`/`bob`, client secret) must never
+  be reused in production.

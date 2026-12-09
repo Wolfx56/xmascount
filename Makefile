@@ -18,117 +18,117 @@ LOAD_ENV    := set -a; [ -f .env ] && . ./.env; set +a;
 	keycloak-up keycloak-down keycloak-logs keycloak-reset docker-build docker-up docker-down \
 	db-reset clean ensure-dist
 
-help: ## Liste les cibles disponibles
+help: ## List available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-24s\033[0m %s\n", $$1, $$2}'
 
-.env: ## Crée .env à partir de .env.example
+.env: ## Create .env from .env.example
 	cp .env.example .env
 
-env: .env ## Crée .env à partir de .env.example
-	@echo ".env prêt (valeurs de développement)."
+env: .env ## Create .env from .env.example
+	@echo ".env ready (development values)."
 
-ensure-dist: ## Garantit que web/dist existe (pour go embed)
+ensure-dist: ## Ensure web/dist exists (for go embed)
 	@mkdir -p web/dist && touch web/dist/.gitkeep
 
-deps: ## Installe les dépendances Go et front
+deps: ## Install Go and front-end dependencies
 	go mod download
 	$(PNPM) install
 
-run: .env build ## Build complet puis lance le binaire avec UI embarquée (:8080)
+run: .env build ## Full build then run the binary with the embedded UI (:8080)
 	@$(LOAD_ENV) XMAS_BASE_URL=$(BASE_URL) ./bin/$(BINARY) --addr $(ADDR) --db $(DB)
 
-dev: .env ensure-dist ## Serveur Go + Vite en parallèle (auth désactivée par défaut)
+dev: .env ensure-dist ## Go server + Vite in parallel (auth disabled by default)
 	$(MAKE) -j2 server web-dev
 
-dev-oidc: .env ensure-dist ## Comme dev, avec le vrai parcours Keycloak
+dev-oidc: .env ensure-dist ## Like dev, with the real Keycloak flow
 	$(MAKE) -j2 server-oidc web-dev
 
-server: .env ensure-dist ## Serveur Go seul (go run, sans rebuild du front)
+server: .env ensure-dist ## Go server only (go run, without rebuilding the front end)
 	@$(LOAD_ENV) go run ./cmd/server --addr $(ADDR) --db $(DB)
 
-server-oidc: .env ensure-dist ## Serveur Go seul avec XMAS_AUTH_MODE=oidc
+server-oidc: .env ensure-dist ## Go server only with XMAS_AUTH_MODE=oidc
 	@$(LOAD_ENV) XMAS_AUTH_MODE=oidc go run ./cmd/server --addr $(ADDR) --db $(DB)
 
-web-dev: web/node_modules ## Vite seul (:5173, proxifie /api /auth /healthz)
+web-dev: web/node_modules ## Vite only (:5173, proxies /api /auth /healthz)
 	$(PNPM) dev
 
 web/node_modules: web/package.json web/pnpm-lock.yaml
 	$(PNPM) install
 	@touch web/node_modules
 
-web-build: web/node_modules ## Build du front dans web/dist
+web-build: web/node_modules ## Build the front end into web/dist
 	$(PNPM) build
 	@touch web/dist/.gitkeep
 
-web-typecheck: web/node_modules ## Vérification TypeScript du front
+web-typecheck: web/node_modules ## Front-end TypeScript check
 	$(PNPM) typecheck
 
-build: web-build ## Binaire bin/xmascount avec le front embarqué
+build: web-build ## bin/xmascount binary with the embedded front end
 	$(GOBUILD) -o bin/$(BINARY) ./cmd/server
 
-build-for-linux: web-build ## Binaire Linux (LINUX_ARCH=amd64 par défaut)
+build-for-linux: web-build ## Linux binary (LINUX_ARCH=amd64 by default)
 	CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -trimpath -ldflags="$(LDFLAGS)" -o bin/linux-$(LINUX_ARCH)/$(BINARY) ./cmd/server
 
-build-for-linux-all: web-build ## Binaires Linux amd64 et arm64
+build-for-linux-all: web-build ## Linux amd64 and arm64 binaries
 	@for arch in amd64 arm64; do \
 		echo "→ linux/$$arch"; \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags="$(LDFLAGS)" -o bin/linux-$$arch/$(BINARY) ./cmd/server || exit 1; \
 	done
 
-test: ensure-dist web/node_modules ## go vet + tests Go + tests front + typecheck
+test: ensure-dist web/node_modules ## go vet + Go tests + front tests + typecheck
 	go vet ./...
 	go test ./...
 	$(PNPM) test
 	$(PNPM) typecheck
 
-test-go: ## Tests Go uniquement
+test-go: ## Go tests only
 	go vet ./...
 	go test ./...
 
-test-web: web/node_modules ## Tests front + typecheck
+test-web: web/node_modules ## Front tests + typecheck
 	$(PNPM) test
 	$(PNPM) typecheck
 
 GOLANGCI ?= $(shell command -v golangci-lint 2>/dev/null || echo go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest)
-lint: ## Lint Go (golangci-lint)
+lint: ## Go lint (golangci-lint)
 	$(GOLANGCI) run
 
-fmt: ## Formatte les fichiers Go
+fmt: ## Format Go files
 	gofmt -w $$(find cmd internal web -name '*.go')
 
 tidy: ## go mod tidy
 	go mod tidy
 
-ci: test lint build ## Pipeline locale complète
+ci: test lint build ## Full local pipeline
 
-keycloak-up: ## Démarre Keycloak de dev (:8081)
+keycloak-up: ## Start the development Keycloak (:8081)
 	docker compose up -d keycloak
 
-keycloak-down: ## Arrête les conteneurs de dev
+keycloak-down: ## Stop the development containers
 	docker compose down
 
-keycloak-logs: ## Suit les logs Keycloak
+keycloak-logs: ## Follow Keycloak logs
 	docker compose logs -f keycloak
 
-keycloak-reset: ## Réinitialise Keycloak et réimporte le realm (conserve la base de l'app)
+keycloak-reset: ## Reset Keycloak and reimport the realm (keeps the app database)
 	docker compose rm -sf keycloak
 	docker volume rm xmascount_keycloak-data 2>/dev/null || true
 	docker compose up -d keycloak
 
-docker-build: ## Construit l'image de l'application
+docker-build: ## Build the application image
 	docker compose --profile full build app
 
-docker-up: ## Démarre Keycloak + l'application (profil full)
+docker-up: ## Start Keycloak + the application (full profile)
 	docker compose --profile full up -d --build
 
-docker-down: ## Arrête la stack complète
+docker-down: ## Stop the full stack
 	docker compose --profile full down
 
-db-reset: ## Supprime la base SQLite de dev (confirmation demandée)
-	@printf "Supprimer %s ? [y/N] " "$(DB)"; read answer; \
-	[ "$$answer" = "y" ] || { echo "Annulé."; exit 1; }; \
+db-reset: ## Delete the development SQLite database (confirmation required)
+	@printf "Delete %s? [y/N] " "$(DB)"; read answer; \
+	[ "$$answer" = "y" ] || { echo "Cancelled."; exit 1; }; \
 	rm -f "$(DB)" "$(DB)-wal" "$(DB)-shm"; \
-	echo "Base supprimée."
+	echo "Database deleted."
 
-clean: ## Supprime bin/ et web/dist (pas la base)
+clean: ## Remove bin/ and web/dist (not the database)
 	rm -rf bin web/dist

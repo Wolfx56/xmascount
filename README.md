@@ -6,130 +6,132 @@
 Collect gifts, shared expenses and Christmas meals — a self-hosted,
 single-family app built with Go, Vue and SQLite.
 
-Le tricount des cadeaux et des repas de Noël en famille.
+The gift and Christmas meal tricount for the family.
 
-Xmascount remplace le tableur de fin d'année : cadeaux, frais annexes,
-répartition des dépenses, remboursements et planning des repas, dans une
-interface aux couleurs de Noël.
+Xmascount replaces the end-of-year spreadsheet: gifts, extra expenses,
+expense splitting, reimbursements and meal planning, in a Christmas-themed
+interface.
 
-> **Périmètre** : projet personnel, pensé pour une seule famille, une seule
-> instance et un seul Noël à la fois (pas de multi-années ni de multi-tenant).
+> **Scope**: personal project, designed for a single family, a single
+> instance and a single Christmas at a time (no multi-year support and no
+> multi-tenancy).
 
-## Fonctionnalités
+## Features
 
-- **Cadeaux** — liste, prix, un ou plusieurs destinataires, compte partagé
-  (deux payeurs à 50/50), participants et confidentialité.
-- **Idées cadeaux** — liste d'idées sans montant, masquée au destinataire, transformable en cadeau.
-- **Frais annexes** — décoration, transport, boissons, emballage…
-- **Récapitulatif** — soldes par membre et remboursements suggérés.
-- **Repas** — sections par jour, repas, plats et membre assigné.
-- **Famille** — membres, rôles, liaison Keycloak, archivage.
+- **Gifts** — list, price, one or more recipients, shared account
+  (two payers at 50/50), participants and privacy.
+- **Gift ideas** — idea list without amounts, hidden from the recipient,
+  convertible into a gift.
+- **Extra expenses** — decoration, transport, drinks, wrapping…
+- **Summary** — per-member balances and suggested reimbursements.
+- **Meals** — sections by day, meals, dishes and assigned member.
+- **Family** — members, roles, Keycloak linking, archiving.
 
-> État actuel : les six onglets sont fonctionnels, avec répartition égale ou
-> personnalisée, cadeaux masqués pour préserver les surprises (un destinataire
-> qui paie ou participe peut acheter pour soi), idées cadeaux
-> secrètes pour leur destinataire, calcul des soldes en centimes, planning des
-> repas, tests Go et Vitest, CI GitHub Actions. Voir
+> Current state: the six tabs are functional, with equal or custom
+> splitting, gifts hidden to preserve surprises (a recipient who pays or
+> takes part can buy for themselves), gift ideas kept secret from their
+> recipient, balance calculation in cents, meal planning, Go and Vitest
+> tests, GitHub Actions CI. See
 > [`doc/specification.md`](doc/specification.md).
 
 ## Stack
 
-- **Backend** : Go 1.26, Gin, SQLite (`modernc.org/sqlite`, pur Go), Keycloak
-  OIDC (BFF + sessions HttpOnly).
-- **Frontend** : Vue 3, Vite, TypeScript, Tailwind CSS 4, shadcn-vue, Pinia.
-- **Déploiement** : un binaire unique avec le front embarqué, ou une image
-  Docker distroless.
+- **Backend**: Go 1.26, Gin, SQLite (`modernc.org/sqlite`, pure Go), Keycloak
+  OIDC (BFF + HttpOnly sessions).
+- **Frontend**: Vue 3, Vite, TypeScript, Tailwind CSS 4, shadcn-vue, Pinia.
+- **Deployment**: a single binary with the embedded front end, or a distroless
+  Docker image.
 
-## Démarrage rapide
+## Quick start
 
-Prérequis : Go 1.26+, Node 24 (ou 22.12+), pnpm 10+, Docker (optionnel, pour
+Prerequisites: Go 1.26+, Node 24 (or 22.12+), pnpm 10+, Docker (optional, for
 Keycloak).
 
 ```bash
-make env          # crée .env depuis .env.example
-make deps         # dépendances Go + front
-make dev          # serveur Go :8080 + Vite :5173
+make env          # creates .env from .env.example
+make deps         # Go + front-end dependencies
+make dev          # Go server :8080 + Vite :5173
 ```
 
-Ouvrir <http://localhost:5173>. Par défaut `XMAS_AUTH_MODE=none` : un membre
-« Dev » administrateur est créé, aucun Keycloak n'est nécessaire.
+Open <http://localhost:5173>. By default `XMAS_AUTH_MODE=none`: a "Dev"
+administrator member is created and no Keycloak is required.
 
-### Avec Keycloak
+### With Keycloak
 
 ```bash
-make keycloak-up   # Keycloak sur http://localhost:8081, realm XMASCOUNT importé
-make dev-oidc      # serveur Go + Vite avec OIDC
+make keycloak-up   # Keycloak on http://localhost:8081, XMASCOUNT realm imported
+make dev-oidc      # Go server + Vite with OIDC
 ```
 
-Comptes de développement :
+Development accounts:
 
-| Utilisateur | Mot de passe | Rôle |
+| User | Password | Role |
 |---|---|---|
 | `alice` | `alice` | admin |
-| `bob` | `bob` | membre |
+| `bob` | `bob` | member |
 
-Console Keycloak : <http://localhost:8081> (`admin` / `admin`). Ces
-identifiants sont réservés au développement local.
+Keycloak console: <http://localhost:8081> (`admin` / `admin`). These
+credentials are reserved for local development.
 
-### Binaire de production
+### Production binary
 
 ```bash
 make build
 make run
 ```
 
-`make run` construit le front, l'embarque dans `bin/xmascount` et sert
-l'application sur <http://localhost:8080>. Pour un déploiement OIDC, renseigner
-`XMAS_BASE_URL`, `XMAS_OIDC_*` et passer `XMAS_AUTH_MODE=oidc`.
+`make run` builds the front end, embeds it in `bin/xmascount` and serves
+the application on <http://localhost:8080>. For an OIDC deployment, set
+`XMAS_BASE_URL`, `XMAS_OIDC_*` and pass `XMAS_AUTH_MODE=oidc`.
 
 ## Configuration
 
-Toutes les variables sont décrites dans [`.env.example`](.env.example) et dans
-la [spec](doc/specification.md#13-build-exécution-déploiement).
+All variables are described in [`.env.example`](.env.example) and in the
+[spec](doc/specification.md#13-build-run-deployment).
 
-| Variable | Défaut | Rôle |
+| Variable | Default | Purpose |
 |---|---|---|
-| `XMAS_ADDR` | `:8080` | adresse d'écoute |
-| `XMAS_DB` | `./data/xmascount.db` | base SQLite |
-| `XMAS_BASE_URL` | `http://localhost:8080` | URL publique |
-| `XMAS_AUTH_MODE` | `oidc` | `oidc` ou `none` (dev) |
+| `XMAS_ADDR` | `:8080` | listen address |
+| `XMAS_DB` | `./data/xmascount.db` | SQLite database |
+| `XMAS_BASE_URL` | `http://localhost:8080` | public URL |
+| `XMAS_AUTH_MODE` | `oidc` | `oidc` or `none` (dev) |
 | `XMAS_OIDC_ISSUER` | — | `http://localhost:8081/realms/XMASCOUNT` |
 | `XMAS_OIDC_CLIENT_ID` | — | `xmascount-web` |
-| `XMAS_OIDC_CLIENT_SECRET` | — | secret du client |
-| `XMAS_OIDC_ADMIN_ROLE` | `xmascount-admin` | rôle realm admin |
-| `XMAS_SESSION_TTL` | `12h` | durée de session |
+| `XMAS_OIDC_CLIENT_SECRET` | — | client secret |
+| `XMAS_OIDC_ADMIN_ROLE` | `xmascount-admin` | admin realm role |
+| `XMAS_SESSION_TTL` | `12h` | session lifetime |
 
-## Commandes
+## Commands
 
 ```bash
-make help                 # liste toutes les cibles
+make help                 # lists all targets
 make dev                  # Go + Vite
 make dev-oidc             # Go + Vite + Keycloak
-make server               # serveur Go seul
-make web-dev              # Vite seul
-make build                # front + binaire embarqué
-make build-for-linux      # Linux amd64 (LINUX_ARCH=arm64 possible)
+make server               # Go server only
+make web-dev              # Vite only
+make build                # front end + embedded binary
+make build-for-linux      # Linux amd64 (LINUX_ARCH=arm64 supported)
 make build-for-linux-all  # Linux amd64 + arm64
-make test                 # vet + tests Go + tests front + typecheck
+make test                 # vet + Go tests + front tests + typecheck
 make lint                 # golangci-lint
-make keycloak-up          # Keycloak de dev
-make docker-up            # stack complète
-make db-reset             # supprime la base de dev
+make keycloak-up          # development Keycloak
+make docker-up            # full stack
+make db-reset             # deletes the development database
 ```
 
 ## Structure
 
 ```text
-cmd/server/            point d'entrée Go
+cmd/server/            Go entry point
 internal/config/       configuration
 internal/auth/         Keycloak BFF, sessions, CSRF
-internal/domain/       modèles et calcul du récapitulatif
-internal/store/        SQLite et migrations
-internal/httpapi/      API Gin
-web/                   front Vue + embed.go
-deploy/keycloak/       realm de développement
-doc/specification.md   spécification complète
-DECISIONS.md           journal des décisions d'architecture
+internal/domain/       models and summary calculation
+internal/store/        SQLite and migrations
+internal/httpapi/      Gin API
+web/                   Vue front end + embed.go
+deploy/keycloak/       development realm
+doc/specification.md   full specification
+DECISIONS.md           architecture decision log
 ```
 
 ## Tests
@@ -138,40 +140,40 @@ DECISIONS.md           journal des décisions d'architecture
 make test
 ```
 
-- Domaine : parts, soldes, somme nulle, règlements, validation.
-- Store : migrations, membres, sessions, dépenses, idées cadeaux, repas, rattachement Keycloak.
-- HTTP : membres, cadeaux, frais, idées cadeaux, récapitulatif, repas, validation et permissions.
-- Front : Vitest sur les helpers monétaires, la répartition, le tri, la recherche de membres et le filtrage des listes, `vue-tsc`, build Vite.
-- CI : `.github/workflows/ci.yml` exécute Go et Web sur chaque push/PR.
+- Domain: shares, balances, zero sum, settlements, validation.
+- Store: migrations, members, sessions, expenses, gift ideas, meals, Keycloak linking.
+- HTTP: members, gifts, extra expenses, gift ideas, summary, meals, validation and permissions.
+- Front end: Vitest on money helpers, splitting, sorting, member search and list filtering, `vue-tsc`, Vite build.
+- CI: `.github/workflows/ci.yml` runs Go and Web on every push/PR.
 
-## SQLite et sauvegarde
+## SQLite and backups
 
-La base est un fichier SQLite (`XMAS_DB`, par défaut
-`data/xmascount.db`). Elle est créée automatiquement et migrée au démarrage.
-Pour sauvegarder : arrêter l'application puis copier le fichier, ou utiliser
-`sqlite3 data/xmascount.db ".backup 'sauvegarde.db'"`. Avec Docker, le volume
-`xmascount-data` contient `/data`.
+The database is a SQLite file (`XMAS_DB`, by default
+`data/xmascount.db`). It is created automatically and migrated on startup.
+To back it up: stop the application then copy the file, or use
+`sqlite3 data/xmascount.db ".backup 'backup.db'"`. With Docker, the volume
+`xmascount-data` contains `/data`.
 
-## Sécurité
+## Security
 
-- Sessions HttpOnly côté serveur, aucun token dans le navigateur.
-- PKCE S256 avec Keycloak, client confidentiel.
-- Contrôle `Origin` sur les écritures.
-- Aucun secret dans le dépôt ; `.env` est ignoré.
-- `XMAS_AUTH_MODE=none` est strictement un mode de développement.
-- Les identifiants Keycloak de développement (`alice`/`bob`, secret du client)
-  ne doivent jamais être réutilisés en production.
-- Politique de divulgation : [`SECURITY.md`](SECURITY.md).
+- Server-side HttpOnly sessions, no token in the browser.
+- PKCE S256 with Keycloak, confidential client.
+- `Origin` check on writes.
+- No secret in the repository; `.env` is ignored.
+- `XMAS_AUTH_MODE=none` is strictly a development mode.
+- Development Keycloak credentials (`alice`/`bob`, client secret)
+  must never be reused in production.
+- Disclosure policy: [`SECURITY.md`](SECURITY.md).
 
-## Contribuer
+## Contributing
 
-Les contributions sont bienvenues : voir [`CONTRIBUTING.md`](CONTRIBUTING.md) et
-le [code de conduite](CODE_OF_CONDUCT.md). Pour une faille de sécurité,
-utiliser le signalement privé décrit dans [`SECURITY.md`](SECURITY.md).
+Contributions are welcome: see [`CONTRIBUTING.md`](CONTRIBUTING.md) and
+the [code of conduct](CODE_OF_CONDUCT.md). For a security vulnerability,
+use the private report described in [`SECURITY.md`](SECURITY.md).
 
-## Licence
+## License
 
-Distribué sous licence [MIT](LICENSE). © 2026 Wolfx56.
+Distributed under the [MIT](LICENSE) license. © 2026 Wolfx56.
 
-Les polices embarquées (Inter, Cormorant Garamond) sont sous SIL OFL 1.1 ;
-voir [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+The embedded fonts (Inter, Cormorant Garamond) are licensed under SIL OFL 1.1;
+see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

@@ -1,49 +1,50 @@
-name: Proposer une évolution
-description: Suggérer une fonctionnalité ou une amélioration
-title: "[Idée] "
+name: Suggest an improvement
+description: Suggest a feature or an improvement
+title: "[Idea] "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Xmascount est un projet mono-famille et mono-année : les évolutions
-        multi-années, export et notifications sont déjà documentées dans
-        `doc/specification.md` (§16). Précisez si votre idée entre dans ce cadre.
+        Xmascount is a single-family, single-year project: multi-year support,
+        export and notifications are already documented in
+        `doc/specification.md` (§16). Please specify whether your idea fits
+        that scope.
 
   - type: textarea
     id: problem
     attributes:
-      label: Problème ou besoin
-      description: Quel usage actuel est frustrant ou manquant ?
+      label: Problem or need
+      description: Which current usage is frustrating or missing?
     validations:
       required: true
 
   - type: textarea
     id: solution
     attributes:
-      label: Solution proposée
-      description: Décrivez le comportement attendu, pas seulement l'implémentation.
+      label: Proposed solution
+      description: Describe the expected behavior, not just the implementation.
     validations:
       required: true
 
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives envisagées
-      description: Contournements actuels ou autres pistes.
+      label: Alternatives considered
+      description: Current workarounds or other approaches.
 
   - type: dropdown
     id: area
     attributes:
-      label: Onglet concerné
+      label: Affected tab
       options:
-        - Cadeaux
-        - Idées cadeaux
-        - Frais annexes
-        - Récapitulatif
-        - Repas
-        - Famille / authentification
-        - Déploiement / configuration
-        - Autre
+        - Gifts
+        - Gift ideas
+        - Extra expenses
+        - Summary
+        - Meals
+        - Family / authentication
+        - Deployment / configuration
+        - Other
     validations:
       required: true

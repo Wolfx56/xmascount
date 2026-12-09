@@ -1,247 +1,241 @@
-# Décisions d'architecture
+# Architecture Decisions
 
-Journal des choix structurants. La spécification fonctionnelle reste
+Log of structural choices. The functional specification remains
 [`doc/specification.md`](doc/specification.md).
 
-## D1 — Une seule table `expenses` pour cadeaux et frais annexes
+## D1 — A single `expenses` table for gifts and extra expenses
 
-**Contexte** : cadeaux et frais partagent montant, payeur, participants et
-parts. Deux tables imposeraient de dupliquer le moteur de répartition et de
-réunir deux sources dans le récapitulatif.
+**Context**: gifts and extra expenses share amount, payer, participants and
+shares. Two tables would duplicate the splitting engine and merge two sources
+in the summary.
 
-**Décision** : `expenses.kind ∈ {gift, extra}`. Les champs spécifiques aux
-cadeaux (`recipient_member_id`, `recipient_name`, `url`) sont nullable.
+**Decision**: `expenses.kind ∈ {gift, extra}`. Gift-specific fields
+(`recipient_member_id`, `recipient_name`, `url`) are nullable.
 
-**Conséquence** : agrégats et récapitulatif triviaux ; les onglets filtrent par
-`kind`.
+**Consequence**: trivial aggregates and summary; tabs filter by `kind`.
 
-## D2 — Montants en centimes entiers
+## D2 — Amounts in integer cents
 
-**Décision** : stockage `INTEGER`, calculs `int64`. Aucun `float`. La conversion
-en euros n'a lieu qu'à l'affichage.
+**Decision**: `INTEGER` storage, `int64` calculations. No `float`. Conversion
+to euros happens only at display time.
 
-**Conséquence** : pas d'erreur d'arrondi ; le reste de la division égale est
-distribué centime par centime, de façon déterministe.
+**Consequence**: no rounding errors; the remainder of equal division is
+distributed one cent at a time, deterministically.
 
-## D3 — Mono-année en v1
+## D3 — Single-year in v1
 
-**Contexte** : un Noël par an, mais le multi-années ajoute des jointures et des
-écrans de sélection.
+**Context**: one Christmas per year, but multi-year support adds joins and
+selection screens.
 
-**Décision** : pas de `year`/`season` en v1. Évolution documentée : table
-`seasons`, `season_id` sur les dépenses et les jours de repas, migration des
-données existantes.
+**Decision**: no `year`/`season` in v1. Documented evolution: a `seasons`
+table, `season_id` on expenses and meal days, migration of existing data.
 
-## D4 — SQLite avec `modernc.org/sqlite`
+## D4 — SQLite with `modernc.org/sqlite`
 
-**Décision** : SQLite, driver pur Go, `CGO_ENABLED=0`, binaire statique. WAL,
-clés étrangères, `busy_timeout`. Une seule connexion ouverte, une seule
-instance applicative.
+**Decision**: SQLite, pure Go driver, `CGO_ENABLED=0`, static binary. WAL,
+foreign keys, `busy_timeout`. A single open connection, a single application
+instance.
 
-**Pourquoi pas PostgreSQL** : une famille, un serveur, zéro dépendance
-externe. Le volume et la concurrence sont triviaux.
+**Why not PostgreSQL**: one family, one server, zero external dependency.
+Volume and concurrency are trivial.
 
-**Limite** : pas de réplication ni de scaling horizontal.
+**Limitation**: no replication or horizontal scaling.
 
-## D5 — Authentification BFF avec sessions serveur
+## D5 — BFF authentication with server-side sessions
 
-**Décision** : le serveur exécute le flow authorization code + PKCE contre
-Keycloak et dépose un cookie opaque HttpOnly. Les tokens OIDC restent côté
-serveur, les sessions vivent dans SQLite.
+**Decision**: the server runs the authorization code + PKCE flow against
+Keycloak and sets an opaque HttpOnly cookie. OIDC tokens stay server-side,
+sessions live in SQLite.
 
-**Pourquoi** : évite d'exposer des tokens au JavaScript, permet une révocation
-immédiate et simplifie le front. Le logout appelle l'end-session Keycloak.
+**Why**: avoids exposing tokens to JavaScript, allows immediate revocation
+and simplifies the front end. Logout calls the Keycloak end-session endpoint.
 
-## D6 — Realm `XMASCOUNT`, client `xmascount-web`
+## D6 — `XMASCOUNT` realm, `xmascount-web` client
 
-**Décision** : realm en majuscules `XMASCOUNT`, client confidentiel
-`xmascount-web`, rôle realm `xmascount-admin`. Le realm de dev est importé par
-`compose.yaml`.
+**Decision**: uppercase realm `XMASCOUNT`, confidential client
+`xmascount-web`, realm role `xmascount-admin`. The development realm is
+imported by `compose.yaml`.
 
-**Dev** : identifiants `alice`/`alice` et `bob`/`bob`, secret
-`dev-xmascount-secret`, redirects `:8080` et `:5173`. Non-production.
+**Dev**: credentials `alice`/`alice` and `bob`/`bob`, secret
+`dev-xmascount-secret`, redirects on `:8080` and `:5173`. Non-production.
 
-## D7 — shadcn-vue, style `vega`, base Reka UI
+## D7 — shadcn-vue, `vega` style, Reka UI base
 
-**Décision** : composants shadcn-vue générés dans `src/components/ui/`, Tailwind
-CSS 4, thème par variables CSS. Le style visuel est personnalisé aux couleurs
-de Noël, pas remplacé composant par composant.
+**Decision**: shadcn-vue components generated in `src/components/ui/`,
+Tailwind CSS 4, theme via CSS variables. The visual style is customized with
+Christmas colors, not replaced component by component.
 
-**Conséquence** : les composants UI restent standards et faciles à régénérer ;
-le thème vit dans `web/src/style.css`.
+**Consequence**: UI components stay standard and easy to regenerate; the theme
+lives in `web/src/style.css`.
 
-## D8 — Pas d'ORM
+## D8 — No ORM
 
-**Décision** : `database/sql`, requêtes paramétrées, migrations SQL embarquées.
-Les calculs métier vivent dans `internal/domain` et sont testés sans base.
+**Decision**: `database/sql`, parameterized queries, embedded SQL migrations.
+Business calculations live in `internal/domain` and are tested without a
+database.
 
-## D9 — Permissions de contenu partagé
+## D9 — Shared content permissions
 
-**Décision** : tout membre authentifié peut créer, modifier et supprimer
-cadeaux, frais et repas. Seul un admin gère la Famille.
+**Decision**: any authenticated member can create, edit and delete gifts,
+extra expenses and meals. Only an admin manages the Family.
 
-**Pourquoi** : confiance familiale, friction minimale. Une évolution pourra
-restreindre la suppression au créateur ou aux admins si nécessaire.
+**Why**: family trust, minimal friction. A future evolution may restrict
+deletion to the creator or admins if needed.
 
-## D10 — Les repas ne portent pas de montants
+## D10 — Meals carry no amounts
 
-**Décision** : l'onglet Repas gère uniquement l'organisation (jour, repas,
-plat, membre, fait). Les achats vont dans Frais annexes.
+**Decision**: the Meals tab only manages organization (day, meal, dish,
+member, done). Purchases go to Extra expenses.
 
-**Pourquoi** : éviter deux sources de vérité financières. Un lien « ajouter aux
-frais » pourra être ajouté plus tard.
+**Why**: avoid two financial sources of truth. An "add to expenses" link may
+be added later.
 
-## D11 — Règlement par heuristique gloutonne
+## D11 — Settlement by greedy heuristic
 
-**Décision** : apparier le plus gros débiteur au plus gros créancier jusqu'à
-extinction, avec départage par identifiant. Au plus `n-1` virements.
+**Decision**: match the largest debtor with the largest creditor until
+exhausted, with tie-breaking by identifier. At most `n-1` transfers.
 
-**Pourquoi** : déterministe, explicable, suffisant pour une famille. Ce n'est
-pas nécessairement le nombre minimal absolu de virements.
+**Why**: deterministic, explainable, sufficient for a family. It is not
+necessarily the absolute minimum number of transfers.
 
-**Lisibilité** : le récapitulatif affiche la formule de chaque solde
-(`payé − part attribuée = solde net`) et numérote les virements dans l'ordre
-où l'algorithme les produit. Cette présentation explique les résultats sans
-dupliquer ni modifier le calcul financier.
+**Readability**: the summary displays each balance formula
+(`paid − assigned share = net balance`) and numbers transfers in the order
+the algorithm produces them. This presentation explains results without
+duplicating or changing the financial calculation.
 
-## D12 — Compose `full` et `host.docker.internal`
+## D12 — `full` Compose profile and `host.docker.internal`
 
-**Décision** : le profil `full` de Compose lance l'application dans un
-conteneur et utilise `host.docker.internal:8081` pour joindre Keycloak.
+**Decision**: the Compose `full` profile runs the application in a container
+and uses `host.docker.internal:8081` to reach Keycloak.
 
-**Limite** : sur Linux, le navigateur hôte doit résoudre ce nom ou l'on doit
-utiliser un nom public. Le chemin recommandé en développement reste
-`make keycloak-up` + `make dev-oidc` (application sur l'hôte).
+**Limitation**: on Linux, the host browser must resolve this name or a public
+name must be used. The recommended development path remains
+`make keycloak-up` + `make dev-oidc` (application on the host).
 
-## D13 — Règle de répartition égale et arrondis
+## D13 — Equal split rule and rounding
 
-**Décision** : la répartition égale calcule une base en centimes et distribue le
-reste (0 à n−1 centimes) un centime par participant, dans l'ordre : payeur
-d'abord s'il participe, puis identifiant croissant. La même règle est
-implémentée dans `internal/domain/expense.go` et `web/src/lib/money.ts`, avec
-des tests Go et Vitest.
+**Decision**: equal splitting computes a base in cents and distributes the
+remainder (0 to n−1 cents) one cent per participant, in order: payer first if
+participating, then ascending identifier. The same rule is implemented in
+`internal/domain/expense.go` and `web/src/lib/money.ts`, with Go and Vitest
+tests.
 
-**Conséquence** : le total est toujours exact ; l'aperçu front correspond au
-calcul serveur.
+**Consequence**: the total is always exact; the front-end preview matches the
+server calculation.
 
-## D14 — Lecture de tous les membres
+## D14 — Reading all members
 
-**Décision** : `GET /api/v1/members` renvoie tous les membres, actifs et
-archivés, à tout utilisateur authentifié. Les mutations restent réservées aux
-admins.
+**Decision**: `GET /api/v1/members` returns all members, active and archived,
+to any authenticated user. Mutations remain admin-only.
 
-**Pourquoi** : une dépense ancienne peut référencer un membre archivé ; sans
-cette lecture, son nom et sa couleur seraient introuvables dans les listes et le
-récapitulatif. Les formulaires filtrent les membres actifs.
+**Why**: an old expense may reference an archived member; without this read,
+their name and color would be unfindable in lists and the summary. Forms
+filter active members.
 
-## D15 — PATCH complet et endpoints `move`
+## D15 — Full PATCH and `move` endpoints
 
-**Décision** : les `PATCH` cadeaux/frais remplacent tous les champs éditables et
-les parts. Les plats sont également remplacés en entier (`title`, `memberId`,
-`note`, `done`), ce qui rend le toggle « fait » sans ambiguïté. Le
-réordonnancement utilise des endpoints `/:id/move` avec une direction, et non
-des positions brutes envoyées par le front.
+**Decision**: gift/extra-expense `PATCH` requests replace all editable fields
+and shares. Dishes are also fully replaced (`title`, `memberId`, `note`,
+`done`), which makes the "done" toggle unambiguous. Reordering uses
+`/:id/move` endpoints with a direction, not raw positions sent by the front
+end.
 
-**Pourquoi** : contrats simples, pas de patch partiel ambigu, réordonnancement
-atomique côté SQLite.
+**Why**: simple contracts, no ambiguous partial patch, atomic reordering in
+SQLite.
 
-## D16 — Tests front et CI
+## D16 — Front-end tests and CI
 
-**Décision** : Vitest couvre les helpers monétaires et la répartition ;
-`make test` exécute les tests front puis `vue-tsc`. GitHub Actions exécute Go
-(vet, tests, lint) et Web (tests, typecheck, build) sur `main` et les PR.
+**Decision**: Vitest covers money helpers and splitting; `make test` runs the
+front-end tests then `vue-tsc`. GitHub Actions runs Go (vet, tests, lint) and
+Web (tests, typecheck, build) on `main` and on PRs.
 
-**Pourquoi** : la parité front/back sur les centimes est critique et facile à
-casser ; la CI rend la régression visible avant déploiement.
+**Why**: front/back parity on cents is critical and easy to break; CI makes
+regressions visible before deployment.
 
-## D17 — Masquage des cadeaux
+## D17 — Gift hiding
 
-**Décision** : un cadeau peut être masqué à certains membres via la table
-`expense_hidden_members` (liste noire). Le cadeau et son prix disparaissent de
-l'onglet Cadeaux et du détail du récap pour ces membres. Les soldes, totaux et
-règlements restent globaux et exacts.
+**Decision**: a gift can be hidden from some members through the
+`expense_hidden_members` table (blocklist). The gift and its price disappear
+from the Gifts tab and from the summary detail for those members. Balances,
+totals and settlements remain global and exact.
 
-**Règles** : un membre explicitement masqué ne peut être ni payeur ni
-participant, et l'utilisateur qui édite ne peut pas s'ajouter lui-même aux
-masquages explicites. Le destinataire est masqué automatiquement s'il n'est pas
-payeur ou participant ; un destinataire impliqué voit le cadeau, y compris s'il
-l'achète pour lui-même. L'éditeur ne peut se choisir comme destinataire que
-s'il est impliqué dans le financement. Aucun bypass administrateur.
-`GET /gifts` filtre par viewer, `PATCH`/`DELETE` renvoient `404` si le cadeau
-est masqué, et le récap expose `hasHiddenGifts`.
+**Rules**: an explicitly hidden member cannot be a payer or participant, and
+the editing user cannot add themselves to the explicit hidden list. The
+recipient is automatically hidden if they are not a payer or participant; an
+involved recipient sees the gift, including when buying it for themselves.
+The editor can choose themselves as recipient only if they are involved in
+the financing. No admin bypass. `GET /gifts` filters by viewer,
+`PATCH`/`DELETE` return `404` if the gift is hidden, and the summary exposes
+`hasHiddenGifts`.
 
-**Conséquence assumée** : la personne masquée voit des soldes globaux qui
-incluent le cadeau, sans titre ni prix individuel. Cette règle protège
-l'exactitude financière plutôt que de calculer un ledger différent par membre.
+**Accepted consequence**: the hidden person sees global balances that include
+the gift, without its title or individual price. This rule protects financial
+accuracy rather than computing a different ledger per member.
 
-## D18 — Suppression du statut cadeau
+## D18 — Removal of gift status
 
-**Décision** : les états `idea/bought/wrapped` sont supprimés du domaine, de
-l'API, du front et de la base. La migration `0003_drop_gift_status.sql` exécute
+**Decision**: the `idea/bought/wrapped` states are removed from the domain,
+API, front end and database. Migration `0003_drop_gift_status.sql` runs
 `ALTER TABLE expenses DROP COLUMN status`.
 
-**Pourquoi** : le suivi d'état n'est pas nécessaire ; un cadeau est simplement
-une dépense partagée. La perte des anciennes valeurs de statut est acceptée.
+**Why**: status tracking is not needed; a gift is simply a shared expense.
+The loss of old status values is accepted.
 
-## D19 — Idées cadeaux dans une table dédiée
+## D19 — Gift ideas in a dedicated table
 
-**Contexte** : les idées glanées au fil de l'année n'ont ni prix, ni payeur, ni
-parts. Les stocker dans `expenses` imposerait des montants nuls et les ferait
-entrer dans le récapitulatif.
+**Context**: ideas gathered throughout the year have no price, payer or
+shares. Storing them in `expenses` would require zero amounts and bring them
+into the summary.
 
-**Décision** : table `gift_ideas` séparée (`0004_gift_ideas.sql`), sans aucun
-champ financier. Une idée peut viser un membre (`recipient_member_id`) ou un
-destinataire libre (`recipient_name`). La visibilité est calculée directement :
-une idée est masquée à son destinataire membre, sans table de masquage et sans
-bypass administrateur. `GET /gift-ideas` filtre, `PATCH`/`DELETE` renvoient
-`404` pour le destinataire.
+**Decision**: separate `gift_ideas` table (`0004_gift_ideas.sql`), with no
+financial field. An idea can target a member (`recipient_member_id`) or a
+free-text recipient (`recipient_name`). Visibility is computed directly: an
+idea is hidden from its member recipient, with no hiding table and no admin
+bypass. `GET /gift-ideas` filters; `PATCH`/`DELETE` return `404` for the
+recipient.
 
-**Transformation** : le bouton « Créer le cadeau » pré-remplit le formulaire de
-dépense existant (titre, lien, destinataire) ; après création réussie du cadeau,
-le front supprime l'idée. Le serveur ne relie pas les deux objets : une idée
-supprimée ne peut pas être restaurée et aucun montant n'est inventé.
+**Transformation**: the "Create the gift" button pre-fills the existing
+expense form (title, link, recipient); after the gift is created successfully,
+the front end deletes the idea. The server does not link the two objects: a
+deleted idea cannot be restored and no amount is invented.
 
-**Conséquence** : les idées ne modifient jamais les parts ni les soldes. La
-table `expenses` reste la seule source financière.
+**Consequence**: ideas never modify shares or balances. The `expenses` table
+remains the only financial source.
 
-## D20 — Tri et recherche de membres côté front
+## D20 — Member sorting and search on the front end
 
-**Décision** : les listes de membres sont triées côté front avec
-`Intl.Collator('fr', { sensitivity: 'base' })` et recherchées après
-normalisation NFD (accents et casse ignorés). Les sélecteurs de payeur,
-destinataire, participants, personnes masquées et responsable de plat utilisent
-un combobox recherchable.
+**Decision**: member lists are sorted on the front end with
+`Intl.Collator('fr', { sensitivity: 'base' })` and searched after NFD
+normalization (accents and case ignored). The pickers for payer, recipient,
+participants, hidden people and dish owner use a searchable combobox.
 
-**Pourquoi** : `COLLATE NOCASE` de SQLite ne supprime pas les accents ; le tri
-serveur reste `active DESC, name NOCASE` pour la stabilité, et le front applique
-l'ordre français attendu (« Élodie » avec les E). La recherche doit accepter
-« elodie » pour « Élodie ».
+**Why**: SQLite's `COLLATE NOCASE` does not remove accents; the server sort
+remains `active DESC, name NOCASE` for stability, and the front end applies
+the expected French order ("Élodie" with the Es). Search must accept
+"elodie" for "Élodie".
 
-**Cadeaux** : la liste est triée par défaut par destinataire (ordre français,
-sans destinataire en dernier), avec une bascule « Par payeur ». Le tri est
-purement d'affichage et ne change pas l'ordre de l'API.
+**Gifts**: the list is sorted by default by recipient (French order, no
+recipient last), with a "By payer" toggle. Sorting is purely display and does
+not change the API order.
 
-**Listes** : Cadeaux et Idées disposent d'un champ de recherche qui filtre la
-liste déjà chargée par titre, notes, lien, destinataire et, selon l'onglet,
-payeur ou auteur. Un sélecteur optionnel restreint la recherche à « Tout »
-(défaut), « Titre », « Destinataire », puis « Payeur » ou « Auteur ». Le
-filtrage réutilise `matchesQuery` et `normalizeText` ; aucun aller-retour
-serveur supplémentaire.
+**Lists**: Gifts and Ideas have a search field that filters the already
+loaded list by title, notes, link, recipient and, depending on the tab, payer
+or author. An optional selector restricts search to "All" (default), "Title",
+"Recipient", then "Payer" or "Author". Filtering reuses `matchesQuery` and
+`normalizeText`; no extra server round-trip.
 
-## D21 — Payeurs partagés et destinataires multiples
+## D21 — Shared payers and multiple recipients
 
-**Décision** : une dépense peut être avancée par un payeur ou par deux payeurs.
-Deux payeurs se partagent automatiquement le montant à 50/50 ; si le total en
-centimes est impair, le centime restant revient au membre ayant l'identifiant
-le plus petit. Les contributions enregistrées restent en centimes et leur
-somme vaut exactement le montant.
+**Decision**: an expense can be advanced by one payer or by two payers. Two
+payers automatically split the amount 50/50; if the total in cents is odd, the
+remaining cent goes to the member with the smallest identifier. Stored
+contributions remain in cents and their sum equals the amount exactly.
 
-**Destinataires** : un cadeau peut être destiné à plusieurs membres ou à un
-nom libre unique. Chaque destinataire membre qui n'est pas financièrement
-impliqué est masqué automatiquement. Un destinataire peut aussi payer ou
-participer, notamment pour acheter un cadeau pour soi ; il voit alors le
-cadeau. L'éditeur qui se choisit comme destinataire doit être impliqué pour ne
-pas créer un cadeau qui lui serait immédiatement masqué. La migration 0005
-ajoute les relations `expense_payers` et `expense_recipients` sans modifier les
-migrations précédentes ; elle reprend les payeurs et destinataires déjà
-enregistrés.
+**Recipients**: a gift can target several members or a single free-text name.
+Each member recipient who is not financially involved is automatically
+hidden. A recipient can also pay or participate, notably to buy a gift for
+themselves; they then see the gift. The editor choosing themselves as
+recipient must be involved so as not to create a gift that would be
+immediately hidden from them. Migration 0005 adds the `expense_payers` and
+`expense_recipients` relations without modifying previous migrations; it
+carries over already recorded payers and recipients.
