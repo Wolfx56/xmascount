@@ -85,12 +85,6 @@ async function loadRecap() {
   }
 }
 
-function balanceLabel(balance: RecapBalance): string {
-  if (balance.balanceCents > 0) return 'doit recevoir'
-  if (balance.balanceCents < 0) return 'doit payer'
-  return 'à jour'
-}
-
 function balanceClass(balance: RecapBalance): string {
   if (balance.balanceCents > 0) return 'text-pine dark:text-emerald-400'
   if (balance.balanceCents < 0) return 'text-destructive'
@@ -99,6 +93,24 @@ function balanceClass(balance: RecapBalance): string {
 
 function memberName(id: number): string {
   return membersById.value.get(id)?.name ?? 'Membre inconnu'
+}
+
+function recipientLabel(expense: Expense): string {
+  const ids = expense.recipientMemberIds?.length
+    ? expense.recipientMemberIds
+    : expense.recipientMemberId
+      ? [expense.recipientMemberId]
+      : []
+  if (ids.length > 0) {
+    return ids.map(memberName).sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' })).join(', ')
+  }
+  return expense.recipientName ?? ''
+}
+
+function payerContributions(expense: Expense) {
+  return expense.payerContributions?.length
+    ? expense.payerContributions
+    : [{ memberId: expense.payerId, paidCents: expense.amountCents }]
 }
 
 function shareLabel(expense: Expense, memberId: number): string {
@@ -188,6 +200,9 @@ function notifyError(err: unknown) {
             <span>{{ debtorCount }} débiteur{{ debtorCount > 1 ? 's' : '' }}</span>
           </div>
         </div>
+        <p class="mb-3 text-xs text-muted-foreground">
+          Pour chaque personne : total payé − part attribuée = solde net.
+        </p>
         <div v-if="balances.length === 0" class="py-8 text-center text-sm text-muted-foreground">
           Aucun membre à afficher.
         </div>
@@ -208,16 +223,26 @@ function notifyError(err: unknown) {
               </Avatar>
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-medium">{{ balance.member.name }}</p>
-                <p class="text-[11px] text-muted-foreground">
-                  payé {{ formatEuros(balance.paidCents) }} · dû {{ formatEuros(balance.owedCents) }}
-                </p>
               </div>
               <Badge v-if="!balance.member.active" variant="outline" class="text-[10px]">Archivé</Badge>
             </div>
+            <div class="mt-2 rounded-lg bg-muted/40 px-2.5 py-2">
+              <p class="text-[11px] text-muted-foreground">Calcul du solde</p>
+              <p class="mt-0.5 flex flex-wrap items-baseline gap-x-1 text-xs tabular-nums">
+                <span>Payé {{ formatEuros(balance.paidCents) }}</span>
+                <span aria-hidden="true">−</span>
+                <span>part {{ formatEuros(balance.owedCents) }}</span>
+                <span aria-hidden="true">=</span>
+                <span class="font-semibold" :class="balanceClass(balance)">
+                  {{ formatEuros(balance.balanceCents) }}
+                </span>
+              </p>
+            </div>
             <p class="mt-2 flex items-baseline justify-between gap-2">
-              <span class="text-xs uppercase tracking-wide text-muted-foreground">{{ balanceLabel(balance) }}</span>
-              <span class="font-heading text-xl font-semibold tabular-nums" :class="balanceClass(balance)">
-                {{ formatEuros(Math.abs(balance.balanceCents)) }}
+              <span class="text-xs font-medium" :class="balanceClass(balance)">
+                <template v-if="balance.balanceCents > 0">À recevoir</template>
+                <template v-else-if="balance.balanceCents < 0">À payer</template>
+                <template v-else>Compte équilibré</template>
               </span>
             </p>
           </div>
@@ -226,6 +251,10 @@ function notifyError(err: unknown) {
 
       <section class="christmas-card p-4 sm:p-5">
         <h2 class="mb-3 font-heading text-xl font-semibold">Remboursements suggérés</h2>
+        <p class="mb-3 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          Étapes gloutonnes : le débiteur au solde le plus négatif rembourse le créancier au solde
+          le plus positif. On passe au suivant quand l’un des deux est soldé.
+        </p>
         <div v-if="settlements.length === 0" class="flex flex-col items-center gap-2 py-8 text-center">
           <div class="grid size-12 place-items-center rounded-full bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
             <CheckCircle2Icon class="size-6" />
@@ -233,12 +262,13 @@ function notifyError(err: unknown) {
           <p class="text-sm font-medium">Tout le monde est quitte</p>
           <p class="text-xs text-muted-foreground">Aucun remboursement nécessaire pour le moment.</p>
         </div>
-        <div v-else class="space-y-2">
-          <div
+        <ol v-else class="space-y-2" aria-label="Ordre des remboursements">
+          <li
             v-for="(settlement, index) in settlements"
             :key="`${settlement.fromMemberId}-${settlement.toMemberId}-${index}`"
             class="flex items-center gap-2 rounded-xl border border-border/70 bg-background/60 p-2.5"
           >
+            <Badge variant="outline" class="shrink-0 tabular-nums">Étape {{ index + 1 }}</Badge>
             <Avatar class="size-7">
               <AvatarFallback
                 :style="{ backgroundColor: settlement.from?.color, color: textColorFor(settlement.from?.color ?? '') }"
@@ -265,8 +295,8 @@ function notifyError(err: unknown) {
                 {{ initials(settlement.to?.name ?? '?') }}
               </AvatarFallback>
             </Avatar>
-          </div>
-        </div>
+          </li>
+        </ol>
         <div class="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
           <ScaleIcon class="size-4 text-gold" />
           Proposition calculée automatiquement, à ajuster si besoin.
@@ -314,11 +344,8 @@ function notifyError(err: unknown) {
               </TableCell>
               <TableCell class="min-w-40">
                 <p class="font-medium">{{ expense.title }}</p>
-                <p v-if="expense.recipientName" class="text-xs text-muted-foreground">
-                  Pour {{ expense.recipientName }}
-                </p>
-                <p v-else-if="expense.recipientMemberId" class="text-xs text-muted-foreground">
-                  Pour {{ memberName(expense.recipientMemberId) }}
+                <p v-if="expense.kind === 'gift' && recipientLabel(expense)" class="text-xs text-muted-foreground">
+                  Pour {{ recipientLabel(expense) }}
                 </p>
                 <p v-else-if="expense.kind === 'extra' && expense.category" class="text-xs text-muted-foreground">
                   {{ categoryLabel[expense.category] }}
@@ -328,16 +355,23 @@ function notifyError(err: unknown) {
                 {{ formatEuros(expense.amountCents) }}
               </TableCell>
               <TableCell class="whitespace-nowrap">
-                <div class="flex items-center gap-1.5">
-                  <Avatar class="size-6">
-                    <AvatarFallback
-                      :style="{ backgroundColor: membersById.get(expense.payerId)?.color, color: textColorFor(membersById.get(expense.payerId)?.color ?? '') }"
-                      class="text-[9px] font-semibold"
-                    >
-                      {{ initials(membersById.get(expense.payerId)?.name ?? '?') }}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span class="text-sm">{{ memberName(expense.payerId) }}</span>
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <div
+                    v-for="contribution in payerContributions(expense)"
+                    :key="contribution.memberId"
+                    class="flex items-center gap-1"
+                  >
+                    <Avatar class="size-6">
+                      <AvatarFallback
+                        :style="{ backgroundColor: membersById.get(contribution.memberId)?.color, color: textColorFor(membersById.get(contribution.memberId)?.color ?? '') }"
+                        class="text-[9px] font-semibold"
+                      >
+                        {{ initials(membersById.get(contribution.memberId)?.name ?? '?') }}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span class="text-sm">{{ memberName(contribution.memberId) }}</span>
+                    <span class="text-xs tabular-nums text-muted-foreground">{{ formatEuros(contribution.paidCents) }}</span>
+                  </div>
                 </div>
               </TableCell>
               <TableCell>
