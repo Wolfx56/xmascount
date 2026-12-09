@@ -63,8 +63,8 @@ type Expense struct {
 	Shares             []Share             `json:"shares"`
 }
 
-// HiddenFrom reports whether the gift is hidden from a recipient or an
-// explicitly selected member.
+// HiddenFrom reports whether the gift is hidden from a recipient who is not
+// financially involved, or from an explicitly selected member.
 func (e Expense) HiddenFrom(memberID int64) bool {
 	for _, id := range e.RecipientMemberIDs {
 		if id == memberID && !e.MemberInvolved(memberID) {
@@ -83,8 +83,8 @@ func (e Expense) HiddenFrom(memberID int64) bool {
 }
 
 // MemberInvolved reports whether a member paid or participates in the expense.
-// This also preserves visibility of legacy gifts where the recipient was
-// already a payer or participant before recipient-based hiding was introduced.
+// A recipient who is involved can see the gift, including when buying it for
+// themselves.
 func (e Expense) MemberInvolved(memberID int64) bool {
 	if e.PayerID == memberID {
 		return true

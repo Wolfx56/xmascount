@@ -262,11 +262,11 @@ func prepareExpense(ctx context.Context, st *store.Store, kind string, req expen
 		recipients := make(map[int64]bool, len(expense.RecipientMemberIDs))
 		for _, recipientID := range expense.RecipientMemberIDs {
 			recipients[recipientID] = true
-			if involved[recipientID] {
-				return domain.Expense{}, invalidInput("invalid_visibility", "Un destinataire masqué ne peut pas être payeur ni participer au financement.")
-			}
-			if viewerID > 0 && recipientID == viewerID {
-				return domain.Expense{}, invalidInput("invalid_visibility", "Vous ne pouvez pas enregistrer un cadeau qui vous est masqué.")
+			if recipientID == viewerID && !involved[recipientID] {
+				return domain.Expense{}, invalidInput(
+					"invalid_visibility",
+					"Pour enregistrer un cadeau qui vous est destiné, vous devez aussi le payer ou participer à son financement.",
+				)
 			}
 		}
 		for _, memberID := range hidden {

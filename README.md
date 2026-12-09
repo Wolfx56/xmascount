@@ -17,7 +17,8 @@ interface aux couleurs de Noël.
 - **Famille** — membres, rôles, liaison Keycloak, archivage.
 
 > État actuel : les six onglets sont fonctionnels, avec répartition égale ou
-> personnalisée, cadeaux masqués pour préserver les surprises, idées cadeaux
+> personnalisée, cadeaux masqués pour préserver les surprises (un destinataire
+> qui paie ou participe peut acheter pour soi), idées cadeaux
 > secrètes pour leur destinataire, calcul des soldes en centimes, planning des
 > repas, tests Go et Vitest, CI GitHub Actions. Voir
 > [`doc/specification.md`](doc/specification.md).

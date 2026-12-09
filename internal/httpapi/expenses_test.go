@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Wolfx56/xmascount/internal/domain"
@@ -185,7 +186,7 @@ func TestGiftWithSharedPayersAndMultipleRecipients(t *testing.T) {
 		"recipientMemberIds": []int64{bobID, charlieID}, "spentOn": "2026-12-09",
 		"split": map[string]any{"mode": "equal", "memberIds": []int64{1, bobID}},
 	})
-	if rec.Code != http.StatusBadRequest {
+	if rec.Code != http.StatusCreated {
 		t.Fatalf("recipient as participant status = %d %s", rec.Code, rec.Body.String())
 	}
 }
@@ -290,7 +291,33 @@ func TestGiftVisibility(t *testing.T) {
 	r, _ := newTestRouter(t)
 	bobID := createBob(t, r)
 
+	// The authenticated member can buy a gift for themselves and remains able
+	// to see it because they are financially involved.
 	rec := performJSON(t, r, http.MethodPost, "/api/v1/gifts", map[string]any{
+		"title": "Pour moi", "amountCents": 2000, "payerId": 1, "spentOn": "2026-12-09",
+		"recipientMemberId": 1,
+		"split":             map[string]any{"mode": "equal", "memberIds": []int64{1}},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create self-purchased gift: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = performJSON(t, r, http.MethodGet, "/api/v1/gifts", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Pour moi") {
+		t.Fatalf("self-purchased gift should remain visible: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// A user cannot create a surprise for themselves if they are not involved:
+	// it would be hidden from them immediately after saving.
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/gifts", map[string]any{
+		"title": "Surprise pour moi", "amountCents": 1000, "payerId": bobID, "spentOn": "2026-12-09",
+		"recipientMemberId": 1,
+		"split":             map[string]any{"mode": "equal", "memberIds": []int64{bobID}},
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("self-hidden gift status = %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/gifts", map[string]any{
 		"title": "Surprise", "amountCents": 2000, "payerId": 1, "spentOn": "2026-12-09",
 		"recipientMemberId":   bobID,
 		"hiddenFromMemberIds": []int64{bobID},

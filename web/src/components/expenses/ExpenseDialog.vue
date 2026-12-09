@@ -228,9 +228,11 @@ const validationMessage = computed<string | null>(() => {
   if (
     isGift.value &&
     form.recipientMode === 'member' &&
-    form.recipientMemberIds.some((id) => involvedMemberIds.value.has(id) || id === currentMemberId.value)
+    form.recipientMemberIds.some(
+      (id) => id === currentMemberId.value && !involvedMemberIds.value.has(id),
+    )
   ) {
-    return 'Un destinataire masqué ne peut pas payer, participer au financement ni être vous-même.'
+    return 'Pour un cadeau qui vous est destiné, vous devez aussi le payer ou participer à son financement.'
   }
   if (isGift.value && form.url.trim() && !/^https?:\/\/\S+$/i.test(form.url.trim())) {
     return "L'URL doit commencer par http:// ou https://."
@@ -373,7 +375,6 @@ function applyPreset() {
 }
 
 function toggleParticipant(memberId: number) {
-  if (form.recipientMemberIds.includes(memberId)) return
   if (form.participantIds.includes(memberId)) {
     form.participantIds = form.participantIds.filter((id) => id !== memberId)
     delete form.customShares[memberId]
@@ -387,9 +388,7 @@ function toggleParticipant(memberId: number) {
 }
 
 function selectAllParticipants() {
-  const ids = activeMembers.value
-    .map((member) => member.id)
-    .filter((memberId) => !form.recipientMemberIds.includes(memberId))
+  const ids = activeMembers.value.map((member) => member.id)
   form.participantIds = ids
   const selected = new Set(ids)
   form.hiddenMemberIds = form.hiddenMemberIds.filter((id) => !selected.has(id))
@@ -410,7 +409,6 @@ function toggleRecipient(memberId: number) {
     form.recipientMemberIds = form.recipientMemberIds.filter((id) => id !== memberId)
     return
   }
-  if (involvedMemberIds.value.has(memberId) || memberId === currentMemberId.value) return
   form.recipientMemberIds = [...form.recipientMemberIds, memberId]
   form.hiddenMemberIds = form.hiddenMemberIds.filter((id) => id !== memberId)
 }
@@ -643,14 +641,10 @@ async function submit() {
                 <label
                   v-for="member in filteredRecipients"
                   :key="member.id"
-                  class="flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors"
-                  :class="form.recipientMemberIds.includes(member.id) || (!involvedMemberIds.has(member.id) && member.id !== currentMemberId)
-                    ? 'cursor-pointer hover:bg-muted/60'
-                    : 'cursor-not-allowed opacity-55'"
+                  class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/60"
                 >
                   <Checkbox
                     :model-value="form.recipientMemberIds.includes(member.id)"
-                    :disabled="!form.recipientMemberIds.includes(member.id) && (involvedMemberIds.has(member.id) || member.id === currentMemberId)"
                     @update:model-value="toggleRecipient(member.id)"
                   />
                   <Avatar class="size-6">
@@ -671,7 +665,7 @@ async function submit() {
                 Aucun membre ne correspond à la recherche.
               </p>
               <p class="text-xs text-muted-foreground">
-                Sélectionnez une ou plusieurs personnes. Le cadeau sera automatiquement masqué à ses destinataires.
+                Sélectionnez une ou plusieurs personnes. Le cadeau est masqué à ses destinataires, sauf s’ils le paient ou participent à son financement.
               </p>
             </div>
             <Input
@@ -711,8 +705,8 @@ async function submit() {
             </div>
             <p class="text-xs text-muted-foreground">
               Les destinataires membres sont masqués automatiquement. Un nom en texte libre ne désigne pas un compte :
-              vous pouvez masquer ces personnes dans la liste ci-dessous. Les payeurs, participants et vous-même voient
-              toujours le cadeau.
+              vous pouvez masquer ces personnes dans la liste ci-dessous. Les payeurs et participants voient le cadeau,
+              même s’ils en sont destinataires. Pour vous offrir un cadeau, vous devez aussi le payer ou participer à son financement.
             </p>
 
             <div v-if="form.visibilityMode === 'hidden'" class="grid gap-2">
@@ -747,7 +741,7 @@ async function submit() {
                   </Avatar>
                   <span class="min-w-0 flex-1 truncate text-sm">{{ member.name }}</span>
                   <Badge v-if="member.id === currentMemberId" variant="outline" class="text-[10px]">Vous</Badge>
-                  <Badge v-else-if="form.recipientMemberIds.includes(member.id)" variant="outline" class="text-[10px]">Destinataire</Badge>
+                  <Badge v-else-if="form.recipientMemberIds.includes(member.id) && !involvedMemberIds.has(member.id)" variant="outline" class="text-[10px]">Destinataire</Badge>
                   <Badge v-else-if="involvedMemberIds.has(member.id)" variant="outline" class="text-[10px]">Payeur / participant</Badge>
                   <Badge v-else-if="!member.active" variant="outline" class="text-[10px]">Archivé</Badge>
                 </label>

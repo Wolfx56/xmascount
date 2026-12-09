@@ -171,11 +171,13 @@ avec migration des données existantes vers une saison initiale.
 - En cas de centime impair, le membre avec l'identifiant le plus petit reçoit
   le centime restant.
 - Plusieurs membres peuvent être destinataires d'un cadeau ; chacun ne voit ni
-  le cadeau ni son prix. Un destinataire ne peut pas être payeur ou participant
-  au cadeau qui lui est masqué.
-- Pour conserver la visibilité des anciennes dépenses, si un destinataire y
-  était déjà payeur ou participant avant cette règle, il continue à voir cette
-  dépense migrée. Les nouveaux cadeaux refusent cette combinaison.
+  le cadeau ni son prix, sauf s'il en est aussi payeur ou participant. Il est
+  donc possible d'acheter un cadeau pour soi. L'éditeur qui se choisit comme
+  destinataire doit aussi payer ou participer, sinon le cadeau lui serait
+  immédiatement masqué.
+- Les anciens cadeaux où le destinataire était déjà payeur ou participant
+  restent visibles pour cette personne ; ce comportement s'applique aussi aux
+  nouveaux cadeaux.
 - Le destinataire peut être extérieur à la famille (ex. « Mamie »).
 - Une personne masquée ne voit ni le cadeau ni son prix dans l'onglet Cadeaux.
   Elle ne peut pas être payeur ni participante, pour que ses soldes restent
@@ -340,10 +342,11 @@ principal pour compatibilité. `expense_recipients` conserve le ou les membres
 destinataires et est initialisée depuis l'ancien `recipient_member_id`.
 
 `expense_hidden_members` est une liste de masquages supplémentaires.
-`expense_recipients` masque automatiquement les destinataires membres. Une
-ancienne dépense où le destinataire était déjà payeur ou participant reste
-visible pour préserver son rôle financier ; les nouvelles dépenses refusent ce
-conflit. Ces règles ne concernent que les cadeaux. Le
+`expense_recipients` masque automatiquement les destinataires membres qui ne
+sont ni payeurs ni participants. Un destinataire impliqué dans le financement
+voit le cadeau, ce qui permet notamment de l'acheter pour soi. L'utilisateur
+qui édite ne peut pas enregistrer un cadeau qui lui serait masqué. Ces règles
+ne concernent que les cadeaux. Le
 statut de cadeau (`idea/bought/wrapped`) a été supprimé par la migration
 `0003_drop_gift_status.sql` et ne fait plus partie du modèle.
 
@@ -428,7 +431,8 @@ Notes de contrat :
 - `recipientMemberIds` contient tous les destinataires membres. Le champ
   historique `recipientMemberId` continue d'indiquer le premier destinataire.
 - Les membres de `recipientMemberIds` sont masqués automatiquement, sans
-  bypass administrateur, et ne peuvent pas être payeurs ni participants.
+  bypass administrateur, sauf s'ils sont payeurs ou participants. L'éditeur ne
+  peut se choisir comme destinataire que s'il participe au financement.
 - `hiddenFromMemberIds` permet de masquer le cadeau à d'autres membres. Les
   payeurs, les participants et l'utilisateur qui édite ne peuvent pas être
   masqués par cette liste.

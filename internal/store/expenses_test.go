@@ -195,6 +195,19 @@ func TestExpenseSharedPayersAndMultipleRecipients(t *testing.T) {
 			t.Fatalf("recipient %d should not see gift, got %+v, err %v", viewerID, view, err)
 		}
 	}
+
+	selfGift, err := st.CreateExpense(ctx, domain.Expense{
+		Kind: domain.KindGift, Title: "Cadeau acheté pour soi", AmountCents: 500,
+		PayerID: bob.ID, SpentOn: "2026-12-09", RecipientMemberIDs: []int64{bob.ID},
+		Shares: []domain.Share{{MemberID: bob.ID, ShareCents: 500}},
+	})
+	if err != nil {
+		t.Fatalf("CreateExpense for recipient who pays/participates: %v", err)
+	}
+	view, err := st.ListExpenses(ctx, ExpenseFilter{Kind: domain.KindGift, ViewerID: bob.ID})
+	if err != nil || len(view) != 2 || view[0].ID != selfGift.ID {
+		t.Fatalf("recipient who pays/participates should see both involved gifts, got %+v, err %v", view, err)
+	}
 }
 
 func TestExpensesTableHasNoStatusColumn(t *testing.T) {
