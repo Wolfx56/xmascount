@@ -1,0 +1,49 @@
+name: Proposer une évolution
+description: Suggérer une fonctionnalité ou une amélioration
+title: "[Idée] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Xmascount est un projet mono-famille et mono-année : les évolutions
+        multi-années, export et notifications sont déjà documentées dans
+        `doc/specification.md` (§16). Précisez si votre idée entre dans ce cadre.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problème ou besoin
+      description: Quel usage actuel est frustrant ou manquant ?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solution proposée
+      description: Décrivez le comportement attendu, pas seulement l'implémentation.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives envisagées
+      description: Contournements actuels ou autres pistes.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Onglet concerné
+      options:
+        - Cadeaux
+        - Idées cadeaux
+        - Frais annexes
+        - Récapitulatif
+        - Repas
+        - Famille / authentification
+        - Déploiement / configuration
+        - Autre
+    validations:
+      required: true
