@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import {
   ArrowRightIcon,
   CheckCircle2Icon,
+  EyeOffIcon,
   GiftIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
@@ -278,8 +279,18 @@ function notifyError(err: unknown) {
         <h2 class="font-heading text-xl font-semibold">Détail des dépenses</h2>
         <Badge variant="outline">{{ expenses.length }}</Badge>
       </div>
+      <div
+        v-if="recap.hasHiddenGifts"
+        class="flex items-start gap-3 border-b border-gold/30 bg-accent/40 px-4 py-3 text-sm"
+      >
+        <EyeOffIcon class="mt-0.5 size-4 shrink-0 text-gold" />
+        <p class="text-muted-foreground">
+          Certains cadeaux sont masqués pour préserver la surprise. Les soldes, totaux et règlements
+          restent globaux et incluent ces cadeaux.
+        </p>
+      </div>
       <div v-if="expenses.length === 0" class="px-4 py-10 text-center text-sm text-muted-foreground">
-        Aucune dépense enregistrée pour le moment.
+        Aucune dépense visible pour le moment.
       </div>
       <div v-else class="overflow-x-auto">
         <Table>

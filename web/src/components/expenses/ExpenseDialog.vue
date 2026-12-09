@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { AlertCircleIcon, CheckIcon, GiftIcon, ReceiptTextIcon, UsersIcon } from '@lucide/vue'
+import { AlertCircleIcon, CheckIcon, EyeOffIcon, GiftIcon, ReceiptTextIcon, UsersIcon } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -39,7 +39,6 @@ import type {
   Expense,
   ExpenseCategory,
   ExpensePayload,
-  GiftStatus,
   Member,
   Share,
   SplitMode,
@@ -67,7 +66,6 @@ interface FormState {
   spentOn: string
   notes: string
   url: string
-  status: GiftStatus
   category: ExpenseCategory
   recipientMode: 'member' | 'text'
   recipientMemberId: number | null
@@ -75,6 +73,8 @@ interface FormState {
   splitMode: SplitMode
   participantIds: number[]
   customShares: Record<number, string>
+  visibilityMode: 'all' | 'hidden'
+  hiddenMemberIds: number[]
 }
 
 const form = reactive<FormState>({
@@ -84,7 +84,6 @@ const form = reactive<FormState>({
   spentOn: todayISO(),
   notes: '',
   url: '',
-  status: 'idea',
   category: 'other',
   recipientMode: 'member',
   recipientMemberId: null,
@@ -92,6 +91,8 @@ const form = reactive<FormState>({
   splitMode: 'equal',
   participantIds: [],
   customShares: {},
+  visibilityMode: 'all',
+  hiddenMemberIds: [],
 })
 
 const saving = ref(false)
@@ -104,7 +105,18 @@ const isOpen = computed({
 const isGift = computed(() => props.kind === 'gift')
 const editing = computed(() => Boolean(props.expense))
 const activeMembers = computed(() => props.members.filter((member) => member.active))
+const currentMemberId = computed(() => session.member?.id ?? 0)
+const involvedMemberIds = computed(() => {
+  const ids = new Set<number>()
+  if (form.payerId) ids.add(form.payerId)
+  for (const id of form.participantIds) ids.add(id)
+  return ids
+})
 const amountCents = computed(() => parseEuroToCents(form.amount) ?? 0)
+
+function canHideMember(memberId: number): boolean {
+  return memberId !== currentMemberId.value && !involvedMemberIds.value.has(memberId)
+}
 
 const payerOptions = computed(() => {
   const list = [...activeMembers.value]
@@ -178,6 +190,13 @@ const validationMessage = computed<string | null>(() => {
   if (isGift.value && form.url.trim() && !/^https?:\/\/\S+$/i.test(form.url.trim())) {
     return "L'URL doit commencer par http:// ou https://."
   }
+  if (
+    isGift.value &&
+    form.visibilityMode === 'hidden' &&
+    form.hiddenMemberIds.some((id) => !canHideMember(id))
+  ) {
+    return 'Le payeur, les participants et vous-même ne pouvez pas être masqués.'
+  }
   if (form.participantIds.length === 0) return 'Sélectionnez au moins un participant.'
   if (form.splitMode === 'equal' && splitValid.value === false) {
     return 'Le montant est trop petit pour être réparti entre tous les participants.'
@@ -202,6 +221,14 @@ watch(
   },
 )
 
+watch(involvedMemberIds, (ids) => {
+  if (form.hiddenMemberIds.some((id) => ids.has(id) || id === currentMemberId.value)) {
+    form.hiddenMemberIds = form.hiddenMemberIds.filter(
+      (id) => !ids.has(id) && id !== currentMemberId.value,
+    )
+  }
+})
+
 function resetForm() {
   const defaultPayer =
     session.member && props.members.some((member) => member.id === session.member?.id && member.active)
@@ -214,7 +241,6 @@ function resetForm() {
   form.spentOn = todayISO()
   form.notes = ''
   form.url = ''
-  form.status = 'idea'
   form.category = 'other'
   form.recipientMode = 'member'
   form.recipientMemberId = null
@@ -222,6 +248,8 @@ function resetForm() {
   form.splitMode = 'equal'
   form.participantIds = defaultPayer ? [defaultPayer] : []
   form.customShares = {}
+  form.visibilityMode = 'all'
+  form.hiddenMemberIds = []
   formError.value = null
 
   const expense = props.expense
@@ -233,7 +261,6 @@ function resetForm() {
   form.spentOn = expense.spentOn
   form.notes = expense.notes ?? ''
   form.url = expense.url ?? ''
-  form.status = expense.status ?? 'idea'
   form.category = expense.category ?? 'other'
   form.recipientMode = expense.recipientMemberId ? 'member' : 'text'
   form.recipientMemberId = expense.recipientMemberId ?? null
@@ -242,6 +269,11 @@ function resetForm() {
   form.customShares = Object.fromEntries(
     expense.shares.map((share) => [share.memberId, formatCentsForInput(share.shareCents)]),
   )
+  const involved = new Set<number>([expense.payerId, ...form.participantIds])
+  form.hiddenMemberIds = (expense.hiddenFromMemberIds ?? []).filter(
+    (id) => id !== currentMemberId.value && !involved.has(id),
+  )
+  form.visibilityMode = form.hiddenMemberIds.length > 0 ? 'hidden' : 'all'
 
   const equal = splitEqually(expense.amountCents, form.participantIds, expense.payerId)
   form.splitMode = sameShares(equal, expense.shares) ? 'equal' : 'custom'
@@ -253,6 +285,7 @@ function toggleParticipant(memberId: number) {
     delete form.customShares[memberId]
   } else {
     form.participantIds = [...form.participantIds, memberId]
+    form.hiddenMemberIds = form.hiddenMemberIds.filter((id) => id !== memberId)
     if (form.splitMode === 'custom') {
       form.customShares[memberId] = formatCentsForInput(0)
     }
@@ -262,6 +295,8 @@ function toggleParticipant(memberId: number) {
 function selectAllParticipants() {
   const ids = activeMembers.value.map((member) => member.id)
   form.participantIds = ids
+  const selected = new Set(ids)
+  form.hiddenMemberIds = form.hiddenMemberIds.filter((id) => !selected.has(id))
   if (form.splitMode === 'custom') {
     for (const id of ids) {
       if (form.customShares[id] === undefined) form.customShares[id] = formatCentsForInput(0)
@@ -272,6 +307,19 @@ function selectAllParticipants() {
 function clearParticipants() {
   form.participantIds = []
   form.customShares = {}
+}
+
+function setVisibilityMode(mode: 'all' | 'hidden') {
+  form.visibilityMode = mode
+}
+
+function toggleHiddenMember(memberId: number) {
+  if (!canHideMember(memberId)) return
+  if (form.hiddenMemberIds.includes(memberId)) {
+    form.hiddenMemberIds = form.hiddenMemberIds.filter((id) => id !== memberId)
+  } else {
+    form.hiddenMemberIds = [...form.hiddenMemberIds, memberId]
+  }
 }
 
 function setSplitMode(mode: SplitMode) {
@@ -315,12 +363,14 @@ async function submit() {
         : { mode: 'custom', shares: customShareList.value.map((share) => ({ ...share })) },
   }
   if (isGift.value) {
-    payload.status = form.status
     payload.url = form.url.trim()
     if (form.recipientMode === 'member') {
       payload.recipientMemberId = form.recipientMemberId
     } else {
       payload.recipientName = form.recipientName.trim()
+    }
+    if (form.visibilityMode === 'hidden' && form.hiddenMemberIds.length > 0) {
+      payload.hiddenFromMemberIds = [...form.hiddenMemberIds]
     }
   } else {
     payload.category = form.category
@@ -388,7 +438,7 @@ async function submit() {
           </div>
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2">
+        <div class="grid gap-4" :class="isGift ? '' : 'sm:grid-cols-2'">
           <div class="grid gap-2">
             <Label>Payeur</Label>
             <Select v-model="form.payerId">
@@ -403,21 +453,7 @@ async function submit() {
             </Select>
           </div>
 
-          <div v-if="isGift" class="grid gap-2">
-            <Label>Statut</Label>
-            <Select v-model="form.status">
-              <SelectTrigger class="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="idea">Idée</SelectItem>
-                <SelectItem value="bought">Acheté</SelectItem>
-                <SelectItem value="wrapped">Emballé</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div v-else class="grid gap-2">
+          <div v-if="!isGift" class="grid gap-2">
             <Label>Catégorie</Label>
             <Select v-model="form.category">
               <SelectTrigger class="w-full">
@@ -478,6 +514,64 @@ async function submit() {
           <div class="grid gap-2">
             <Label for="expense-url">Lien (optionnel)</Label>
             <Input id="expense-url" v-model="form.url" maxlength="500" placeholder="https://…" />
+          </div>
+
+          <div class="grid gap-2">
+            <Label>Confidentialité</Label>
+            <div class="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                :variant="form.visibilityMode === 'all' ? 'default' : 'outline'"
+                @click="setVisibilityMode('all')"
+              >
+                <UsersIcon class="size-3.5" />
+                Toute la famille
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                :variant="form.visibilityMode === 'hidden' ? 'default' : 'outline'"
+                @click="setVisibilityMode('hidden')"
+              >
+                <EyeOffIcon class="size-3.5" />
+                Masquer à…
+              </Button>
+            </div>
+            <p class="text-xs text-muted-foreground">
+              Le destinataire peut être masqué pour préserver la surprise. Le payeur, les participants
+              et vous-même voyez toujours le cadeau.
+            </p>
+
+            <div
+              v-if="form.visibilityMode === 'hidden'"
+              class="grid max-h-44 gap-1.5 overflow-y-auto rounded-lg border border-border/70 bg-background/60 p-2 sm:grid-cols-2"
+            >
+              <label
+                v-for="member in members"
+                :key="member.id"
+                class="flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors"
+                :class="canHideMember(member.id) ? 'cursor-pointer hover:bg-muted/60' : 'cursor-not-allowed opacity-55'"
+              >
+                <Checkbox
+                  :model-value="form.hiddenMemberIds.includes(member.id)"
+                  :disabled="!canHideMember(member.id)"
+                  @update:model-value="toggleHiddenMember(member.id)"
+                />
+                <Avatar class="size-6">
+                  <AvatarFallback
+                    :style="{ backgroundColor: member.color, color: textColorFor(member.color) }"
+                    class="text-[10px] font-semibold"
+                  >
+                    {{ initials(member.name) }}
+                  </AvatarFallback>
+                </Avatar>
+                <span class="min-w-0 flex-1 truncate text-sm">{{ member.name }}</span>
+                <Badge v-if="member.id === currentMemberId" variant="outline" class="text-[10px]">Vous</Badge>
+                <Badge v-else-if="involvedMemberIds.has(member.id)" variant="outline" class="text-[10px]">Participant</Badge>
+                <Badge v-else-if="!member.active" variant="outline" class="text-[10px]">Archivé</Badge>
+              </label>
+            </div>
           </div>
         </template>
 

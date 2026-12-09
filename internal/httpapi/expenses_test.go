@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+
+	"github.com/Wolfx56/xmascount/internal/domain"
 )
 
 type createdID struct {
@@ -36,8 +38,8 @@ func TestGiftCRUD(t *testing.T) {
 
 	rec := performJSON(t, r, http.MethodPost, "/api/v1/gifts", map[string]any{
 		"title": "Coffret thé", "amountCents": 2499, "payerId": 1, "spentOn": "2026-12-09",
-		"status": "bought", "recipientMemberId": bobID,
-		"split": map[string]any{"mode": "equal", "memberIds": []int64{1, bobID}},
+		"recipientMemberId": bobID,
+		"split":             map[string]any{"mode": "equal", "memberIds": []int64{1, bobID}},
 	})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create gift: %d %s", rec.Code, rec.Body.String())
@@ -77,7 +79,7 @@ func TestGiftCRUD(t *testing.T) {
 
 	rec = performJSON(t, r, http.MethodPatch, "/api/v1/gifts/"+itoa(gift.ID), map[string]any{
 		"title": "Coffret premium", "amountCents": 3000, "payerId": bobID, "spentOn": "2026-12-10",
-		"status": "wrapped", "recipientName": "Mamie",
+		"recipientName": "Mamie",
 		"split": map[string]any{"mode": "custom", "shares": []map[string]any{
 			{"memberId": 1, "shareCents": 1500},
 			{"memberId": bobID, "shareCents": 1500},
@@ -222,6 +224,76 @@ func TestExpenseCategoryValidation(t *testing.T) {
 	})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGiftVisibility(t *testing.T) {
+	r, _ := newTestRouter(t)
+	bobID := createBob(t, r)
+
+	rec := performJSON(t, r, http.MethodPost, "/api/v1/gifts", map[string]any{
+		"title": "Surprise", "amountCents": 2000, "payerId": 1, "spentOn": "2026-12-09",
+		"recipientMemberId":   bobID,
+		"hiddenFromMemberIds": []int64{bobID},
+		"split":               map[string]any{"mode": "equal", "memberIds": []int64{1}},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create hidden gift: %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		Hidden []int64 `json:"hiddenFromMemberIds"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if len(created.Hidden) != 1 || created.Hidden[0] != bobID {
+		t.Fatalf("hiddenFromMemberIds = %+v", created.Hidden)
+	}
+
+	// A payer cannot be hidden.
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/gifts", map[string]any{
+		"title": "Mauvais", "amountCents": 1000, "payerId": 1, "spentOn": "2026-12-09",
+		"recipientName": "Mamie", "hiddenFromMemberIds": []int64{1},
+		"split": map[string]any{"mode": "equal", "memberIds": []int64{1}},
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("hide payer status = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// A participant cannot be hidden.
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/gifts", map[string]any{
+		"title": "Mauvais", "amountCents": 1000, "payerId": 1, "spentOn": "2026-12-09",
+		"recipientName": "Mamie", "hiddenFromMemberIds": []int64{1, bobID},
+		"split": map[string]any{"mode": "equal", "memberIds": []int64{1, bobID}},
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("hide participant status = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Extra expenses have no visibility.
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/expenses", map[string]any{
+		"title": "Sapin", "amountCents": 1000, "payerId": 1, "spentOn": "2026-12-09",
+		"category": "deco", "hiddenFromMemberIds": []int64{bobID},
+		"split": map[string]any{"mode": "equal", "memberIds": []int64{1}},
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("extra visibility status = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestVisibleRecapExpenses(t *testing.T) {
+	gift := domain.Expense{
+		ID: 1, Kind: domain.KindGift, Title: "Surprise", AmountCents: 1000,
+		HiddenFromIDs: []int64{3},
+	}
+	extra := domain.Expense{ID: 2, Kind: domain.KindExtra, Title: "Sapin", AmountCents: 500}
+	visible, hasHidden := visibleRecapExpenses([]domain.Expense{gift, extra}, 3)
+	if !hasHidden || len(visible) != 1 || visible[0].ID != extra.ID {
+		t.Fatalf("visible = %+v, hasHidden = %v", visible, hasHidden)
+	}
+	visible, hasHidden = visibleRecapExpenses([]domain.Expense{gift, extra}, 1)
+	if hasHidden || len(visible) != 2 {
+		t.Fatalf("visible = %+v, hasHidden = %v", visible, hasHidden)
 	}
 }
 

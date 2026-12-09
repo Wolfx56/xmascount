@@ -8,15 +8,16 @@ interface aux couleurs de Noël.
 
 ## Fonctionnalités
 
-- **Cadeaux** — liste, prix, destinataire, payeur, participants, statut.
+- **Cadeaux** — liste, prix, destinataire, payeur, participants, confidentialité.
 - **Frais annexes** — décoration, transport, boissons, emballage…
 - **Récapitulatif** — soldes par membre et remboursements suggérés.
 - **Repas** — sections par jour, repas, plats et membre assigné.
 - **Famille** — membres, rôles, liaison Keycloak, archivage.
 
 > État actuel : les cinq onglets sont fonctionnels, avec répartition égale ou
-> personnalisée, calcul des soldes en centimes, planning des repas, tests Go et
-> Vitest, CI GitHub Actions. Voir [`doc/specification.md`](doc/specification.md).
+> personnalisée, cadeaux masqués pour préserver les surprises, calcul des soldes
+> en centimes, planning des repas, tests Go et Vitest, CI GitHub Actions. Voir
+> [`doc/specification.md`](doc/specification.md).
 
 ## Stack
 

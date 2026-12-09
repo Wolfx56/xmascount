@@ -12,22 +12,23 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Wolfx56/xmascount/internal/auth"
 	"github.com/Wolfx56/xmascount/internal/domain"
 	"github.com/Wolfx56/xmascount/internal/store"
 )
 
 type expenseRequest struct {
-	Title             string            `json:"title"`
-	AmountCents       int64             `json:"amountCents"`
-	PayerID           int64             `json:"payerId"`
-	SpentOn           string            `json:"spentOn"`
-	Notes             string            `json:"notes"`
-	Category          string            `json:"category"`
-	RecipientMemberID *int64            `json:"recipientMemberId"`
-	RecipientName     string            `json:"recipientName"`
-	URL               string            `json:"url"`
-	Status            string            `json:"status"`
-	Split             domain.SplitInput `json:"split"`
+	Title               string            `json:"title"`
+	AmountCents         int64             `json:"amountCents"`
+	PayerID             int64             `json:"payerId"`
+	SpentOn             string            `json:"spentOn"`
+	Notes               string            `json:"notes"`
+	Category            string            `json:"category"`
+	RecipientMemberID   *int64            `json:"recipientMemberId"`
+	RecipientName       string            `json:"recipientName"`
+	URL                 string            `json:"url"`
+	HiddenFromMemberIDs []int64           `json:"hiddenFromMemberIds"`
+	Split               domain.SplitInput `json:"split"`
 }
 
 type inputError struct {
@@ -46,6 +47,8 @@ func listExpenses(st *store.Store, kind, responseKey string) gin.HandlerFunc {
 		filter := store.ExpenseFilter{Kind: kind}
 		if kind == domain.KindExtra {
 			filter.Category = strings.TrimSpace(c.Query("category"))
+		} else {
+			filter.ViewerID = auth.UserFrom(c).MemberID
 		}
 		expenses, err := st.ListExpenses(c.Request.Context(), filter)
 		if err != nil {
@@ -63,7 +66,7 @@ func createExpense(st *store.Store, logger *slog.Logger, kind string) gin.Handle
 			fail(c, http.StatusBadRequest, "invalid_json", "Corps de requête invalide.")
 			return
 		}
-		expense, err := prepareExpense(c.Request.Context(), st, kind, req)
+		expense, err := prepareExpense(c.Request.Context(), st, kind, req, auth.UserFrom(c).MemberID)
 		if err != nil {
 			writeExpenseError(c, err, "creating expense", logger)
 			return
@@ -88,7 +91,8 @@ func updateExpense(st *store.Store, logger *slog.Logger, kind string) gin.Handle
 			writeStoreError(c, err, "loading expense", logger)
 			return
 		}
-		if existing.Kind != kind {
+		user := auth.UserFrom(c)
+		if existing.Kind != kind || existing.HiddenFrom(user.MemberID) {
 			fail(c, http.StatusNotFound, "not_found", "Dépense introuvable.")
 			return
 		}
@@ -98,7 +102,7 @@ func updateExpense(st *store.Store, logger *slog.Logger, kind string) gin.Handle
 			fail(c, http.StatusBadRequest, "invalid_json", "Corps de requête invalide.")
 			return
 		}
-		expense, err := prepareExpense(c.Request.Context(), st, kind, req)
+		expense, err := prepareExpense(c.Request.Context(), st, kind, req, user.MemberID)
 		if err != nil {
 			writeExpenseError(c, err, "updating expense", logger)
 			return
@@ -123,7 +127,7 @@ func deleteExpense(st *store.Store, logger *slog.Logger, kind string) gin.Handle
 			writeStoreError(c, err, "loading expense", logger)
 			return
 		}
-		if existing.Kind != kind {
+		if existing.Kind != kind || existing.HiddenFrom(auth.UserFrom(c).MemberID) {
 			fail(c, http.StatusNotFound, "not_found", "Dépense introuvable.")
 			return
 		}
@@ -135,7 +139,7 @@ func deleteExpense(st *store.Store, logger *slog.Logger, kind string) gin.Handle
 	}
 }
 
-func prepareExpense(ctx context.Context, st *store.Store, kind string, req expenseRequest) (domain.Expense, error) {
+func prepareExpense(ctx context.Context, st *store.Store, kind string, req expenseRequest, viewerID int64) (domain.Expense, error) {
 	members, err := st.ListMembers(ctx, true)
 	if err != nil {
 		return domain.Expense{}, err
@@ -163,10 +167,6 @@ func prepareExpense(ctx context.Context, st *store.Store, kind string, req expen
 
 	switch kind {
 	case domain.KindGift:
-		expense.Status = req.Status
-		if expense.Status == "" {
-			expense.Status = domain.GiftIdea
-		}
 		expense.URL = strings.TrimSpace(req.URL)
 		expense.RecipientName = strings.TrimSpace(req.RecipientName)
 		if req.RecipientMemberID != nil && *req.RecipientMemberID > 0 {
@@ -199,10 +199,47 @@ func prepareExpense(ctx context.Context, st *store.Store, kind string, req expen
 	}
 	expense.Shares = shares
 
+	hidden := uniquePositiveIDs(req.HiddenFromMemberIDs)
+	if len(hidden) > 0 && kind != domain.KindGift {
+		return domain.Expense{}, invalidInput("invalid_visibility", "La visibilité ne s'applique qu'aux cadeaux.")
+	}
+	if kind == domain.KindGift && len(hidden) > 0 {
+		involved := make(map[int64]bool, len(shares)+1)
+		involved[expense.PayerID] = true
+		for _, share := range shares {
+			involved[share.MemberID] = true
+		}
+		for _, memberID := range hidden {
+			if _, ok := memberByID[memberID]; !ok {
+				return domain.Expense{}, invalidInput("member_not_found", "Une personne masquée est introuvable.")
+			}
+			if viewerID > 0 && memberID == viewerID {
+				return domain.Expense{}, invalidInput("invalid_visibility", "Vous ne pouvez pas masquer un cadeau à vous-même.")
+			}
+			if involved[memberID] {
+				return domain.Expense{}, invalidInput("invalid_visibility", "Le payeur et les participants voient toujours le cadeau.")
+			}
+		}
+		expense.HiddenFromIDs = hidden
+	}
+
 	if err := domain.ValidateExpense(expense); err != nil {
 		return domain.Expense{}, invalidInput("invalid_expense", "%s", err.Error())
 	}
 	return expense, nil
+}
+
+func uniquePositiveIDs(ids []int64) []int64 {
+	seen := make(map[int64]bool, len(ids))
+	unique := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		unique = append(unique, id)
+	}
+	return unique
 }
 
 func expenseID(c *gin.Context) (int64, bool) {

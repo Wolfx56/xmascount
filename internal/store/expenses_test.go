@@ -35,7 +35,7 @@ func TestExpenseCRUD(t *testing.T) {
 
 	created, err := st.CreateExpense(ctx, domain.Expense{
 		Kind: domain.KindGift, Title: "Coffret thé", AmountCents: 2499, PayerID: alice.ID,
-		SpentOn: "2026-12-09", Status: domain.GiftBought, RecipientMemberID: &recipient,
+		SpentOn: "2026-12-09", RecipientMemberID: &recipient,
 		Shares: []domain.Share{{MemberID: alice.ID, ShareCents: 1250}, {MemberID: bob.ID, ShareCents: 1249}},
 	})
 	if err != nil {
@@ -60,7 +60,7 @@ func TestExpenseCRUD(t *testing.T) {
 
 	updated, err := st.UpdateExpense(ctx, created.ID, domain.Expense{
 		Kind: domain.KindGift, Title: "Coffret thé premium", AmountCents: 3000, PayerID: bob.ID,
-		SpentOn: "2026-12-10", Status: domain.GiftWrapped, RecipientName: "Mamie",
+		SpentOn: "2026-12-10", RecipientName: "Mamie",
 		Shares: []domain.Share{{MemberID: alice.ID, ShareCents: 1500}, {MemberID: bob.ID, ShareCents: 1500}},
 	})
 	if err != nil {
@@ -112,5 +112,59 @@ func TestExpenseListCategoryFilter(t *testing.T) {
 	deco, err := st.ListExpenses(ctx, ExpenseFilter{Kind: domain.KindExtra, Category: domain.CategoryDeco})
 	if err != nil || len(deco) != 1 || deco[0].Title != "Déco" {
 		t.Fatalf("deco list = %+v, %v", deco, err)
+	}
+}
+
+func TestExpenseVisibility(t *testing.T) {
+	ctx := context.Background()
+	st, alice, bob := expenseMembers(t)
+	charlie, err := st.CreateMember(ctx, domain.Member{Name: "Charlie", Role: domain.RoleMember, Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipient := bob.ID
+
+	created, err := st.CreateExpense(ctx, domain.Expense{
+		Kind: domain.KindGift, Title: "Cadeau surprise", AmountCents: 2000, PayerID: alice.ID,
+		SpentOn: "2026-12-09", RecipientMemberID: &recipient, HiddenFromIDs: []int64{charlie.ID},
+		Shares: []domain.Share{{MemberID: alice.ID, ShareCents: 1000}, {MemberID: bob.ID, ShareCents: 1000}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(created.HiddenFromIDs) != 1 || created.HiddenFromIDs[0] != charlie.ID {
+		t.Fatalf("hidden IDs = %+v", created.HiddenFromIDs)
+	}
+
+	hidden, err := st.ListExpenses(ctx, ExpenseFilter{Kind: domain.KindGift, ViewerID: charlie.ID})
+	if err != nil || len(hidden) != 0 {
+		t.Fatalf("Charlie should not see the gift: %+v, %v", hidden, err)
+	}
+	visible, err := st.ListExpenses(ctx, ExpenseFilter{Kind: domain.KindGift, ViewerID: alice.ID})
+	if err != nil || len(visible) != 1 {
+		t.Fatalf("Alice should see the gift: %+v, %v", visible, err)
+	}
+
+	if _, err := st.UpdateExpense(ctx, created.ID, domain.Expense{
+		Kind: domain.KindGift, Title: "Cadeau surprise", AmountCents: 2000, PayerID: alice.ID,
+		SpentOn: "2026-12-09", RecipientMemberID: &recipient,
+		Shares: []domain.Share{{MemberID: alice.ID, ShareCents: 1000}, {MemberID: bob.ID, ShareCents: 1000}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	hiddenAgain, err := st.ListExpenses(ctx, ExpenseFilter{Kind: domain.KindGift, ViewerID: charlie.ID})
+	if err != nil || len(hiddenAgain) != 1 {
+		t.Fatalf("Charlie should see the gift after unhide: %+v, %v", hiddenAgain, err)
+	}
+}
+
+func TestExpensesTableHasNoStatusColumn(t *testing.T) {
+	st, _, _ := expenseMembers(t)
+	var count int
+	if err := st.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('expenses') WHERE name = 'status'`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatal("expenses.status still exists after migration 0003")
 	}
 }

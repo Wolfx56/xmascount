@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import {
   ExternalLinkIcon,
+  EyeOffIcon,
   GiftIcon,
   PencilIcon,
   ReceiptTextIcon,
@@ -44,11 +45,19 @@ const participants = computed(() =>
 const visibleParticipants = computed(() => participants.value.slice(0, 4))
 const extraParticipants = computed(() => Math.max(0, participants.value.length - 4))
 
-const statusLabel: Record<string, string> = {
-  idea: 'Idée',
-  bought: 'Acheté',
-  wrapped: 'Emballé',
-}
+const hiddenIds = computed(() => props.expense.hiddenFromMemberIds ?? [])
+const hiddenCount = computed(() => hiddenIds.value.length)
+const hiddenNames = computed(() =>
+  hiddenIds.value
+    .map((id) => memberById.value.get(id)?.name ?? 'Membre inconnu')
+    .join(', '),
+)
+const isSurprise = computed(
+  () =>
+    Boolean(props.expense.recipientMemberId) &&
+    hiddenIds.value.includes(props.expense.recipientMemberId ?? 0),
+)
+
 const categoryLabel: Record<string, string> = {
   deco: 'Décoration',
   transport: 'Transport',
@@ -56,16 +65,6 @@ const categoryLabel: Record<string, string> = {
   packaging: 'Emballage',
   other: 'Autre',
 }
-const statusVariant = computed(() => {
-  switch (props.expense.status) {
-    case 'bought':
-      return 'secondary'
-    case 'wrapped':
-      return 'default'
-    default:
-      return 'outline'
-  }
-})
 </script>
 
 <template>
@@ -85,11 +84,17 @@ const statusVariant = computed(() => {
         </div>
         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span>{{ formatShortDate(expense.spentOn) }}</span>
-          <span aria-hidden="true">·</span>
-          <Badge v-if="kind === 'gift'" :variant="statusVariant" class="h-5">
-            {{ statusLabel[expense.status ?? 'idea'] }}
-          </Badge>
-          <Badge v-else variant="outline" class="h-5">{{ categoryLabel[expense.category ?? 'other'] }}</Badge>
+          <template v-if="kind === 'gift' && hiddenCount > 0">
+            <span aria-hidden="true">·</span>
+            <Badge variant="outline" class="h-5 gap-1" :title="`Masqué à ${hiddenNames}`">
+              <EyeOffIcon class="size-3" />
+              {{ isSurprise ? 'Surprise' : `Masqué à ${hiddenCount}` }}
+            </Badge>
+          </template>
+          <template v-else-if="kind === 'extra'">
+            <span aria-hidden="true">·</span>
+            <Badge variant="outline" class="h-5">{{ categoryLabel[expense.category ?? 'other'] }}</Badge>
+          </template>
         </div>
       </div>
     </div>

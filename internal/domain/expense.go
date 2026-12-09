@@ -31,16 +31,6 @@ type SplitInput struct {
 	Shares    []Share `json:"shares,omitempty"`
 }
 
-// ValidGiftStatus reports whether a gift status is supported.
-func ValidGiftStatus(status string) bool {
-	switch status {
-	case GiftIdea, GiftBought, GiftWrapped:
-		return true
-	default:
-		return false
-	}
-}
-
 // ValidCategory reports whether an extra expense category is supported.
 func ValidCategory(category string) bool {
 	switch category {
@@ -156,9 +146,6 @@ func ValidateExpense(expense Expense) error {
 
 	switch expense.Kind {
 	case KindGift:
-		if !ValidGiftStatus(expense.Status) {
-			return fmt.Errorf("statut de cadeau invalide")
-		}
 		hasRecipientMember := expense.RecipientMemberID != nil && *expense.RecipientMemberID > 0
 		hasRecipientName := strings.TrimSpace(expense.RecipientName) != ""
 		if !hasRecipientMember && !hasRecipientName {

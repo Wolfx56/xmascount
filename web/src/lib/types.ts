@@ -20,7 +20,6 @@ export interface MembersResponse {
   members: Member[]
 }
 
-export type GiftStatus = 'idea' | 'bought' | 'wrapped'
 export type ExpenseKind = 'gift' | 'extra'
 export type ExpenseCategory = 'deco' | 'transport' | 'drinks' | 'packaging' | 'other'
 export type SplitMode = 'equal' | 'custom'
@@ -42,7 +41,7 @@ export interface Expense {
   recipientMemberId?: number | null
   recipientName?: string
   url?: string
-  status?: GiftStatus
+  hiddenFromMemberIds?: number[]
   shares: Share[]
 }
 
@@ -76,7 +75,7 @@ export interface ExpensePayload {
   recipientMemberId?: number | null
   recipientName?: string
   url?: string
-  status?: GiftStatus
+  hiddenFromMemberIds?: number[]
   split: SplitPayload
 }
 
@@ -107,6 +106,7 @@ export interface RecapResponse {
   settlements: RecapSettlement[]
   expenses: Expense[]
   totals: RecapTotals
+  hasHiddenGifts: boolean
 }
 
 export interface MealItem {

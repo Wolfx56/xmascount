@@ -9,13 +9,6 @@ const (
 	RoleMember = "member"
 )
 
-// Gift statuses.
-const (
-	GiftIdea    = "idea"
-	GiftBought  = "bought"
-	GiftWrapped = "wrapped"
-)
-
 // Expense kinds.
 const (
 	KindGift  = "gift"
@@ -63,8 +56,18 @@ type Expense struct {
 	RecipientMemberID *int64  `json:"recipientMemberId,omitempty"`
 	RecipientName     string  `json:"recipientName,omitempty"`
 	URL               string  `json:"url,omitempty"`
-	Status            string  `json:"status,omitempty"`
+	HiddenFromIDs     []int64 `json:"hiddenFromMemberIds,omitempty"`
 	Shares            []Share `json:"shares"`
+}
+
+// HiddenFrom reports whether the gift is explicitly hidden from a member.
+func (e Expense) HiddenFrom(memberID int64) bool {
+	for _, id := range e.HiddenFromIDs {
+		if id == memberID {
+			return true
+		}
+	}
+	return false
 }
 
 // Share is the amount a member owes for an expense.

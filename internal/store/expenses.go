@@ -12,13 +12,15 @@ import (
 
 const selectExpense = `SELECT id, kind, title, amount_cents, payer_id, spent_on,
 	COALESCE(category, ''), COALESCE(notes, ''), recipient_member_id,
-	COALESCE(recipient_name, ''), COALESCE(url, ''), COALESCE(status, '')
+	COALESCE(recipient_name, ''), COALESCE(url, '')
 	FROM expenses`
 
-// ExpenseFilter narrows the expense list.
+// ExpenseFilter narrows the expense list. ViewerID filters out gifts hidden
+// from that member; zero disables the visibility filter.
 type ExpenseFilter struct {
 	Kind     string
 	Category string
+	ViewerID int64
 }
 
 func scanExpense(row rowScanner) (domain.Expense, error) {
@@ -29,7 +31,7 @@ func scanExpense(row rowScanner) (domain.Expense, error) {
 	if err := row.Scan(
 		&expense.ID, &expense.Kind, &expense.Title, &expense.AmountCents, &expense.PayerID,
 		&expense.SpentOn, &expense.Category, &expense.Notes, &recipient,
-		&expense.RecipientName, &expense.URL, &expense.Status,
+		&expense.RecipientName, &expense.URL,
 	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Expense{}, ErrNotFound
@@ -54,6 +56,11 @@ func (s *Store) GetExpense(ctx context.Context, id int64) (domain.Expense, error
 		return domain.Expense{}, err
 	}
 	expense.Shares = shares
+	hidden, err := s.listHiddenMembers(ctx, id)
+	if err != nil {
+		return domain.Expense{}, err
+	}
+	expense.HiddenFromIDs = hidden
 	return expense, nil
 }
 
@@ -68,6 +75,13 @@ func (s *Store) ListExpenses(ctx context.Context, filter ExpenseFilter) ([]domai
 	if filter.Category != "" {
 		conditions = append(conditions, "category = ?")
 		args = append(args, filter.Category)
+	}
+	if filter.ViewerID > 0 {
+		conditions = append(conditions, `NOT EXISTS (
+			SELECT 1 FROM expense_hidden_members h
+			WHERE h.expense_id = expenses.id AND h.member_id = ?
+		)`)
+		args = append(args, filter.ViewerID)
 	}
 
 	query := selectExpense
@@ -103,6 +117,11 @@ func (s *Store) ListExpenses(ctx context.Context, filter ExpenseFilter) ([]domai
 			return nil, err
 		}
 		expenses[i].Shares = shares
+		hidden, err := s.listHiddenMembers(ctx, expenses[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		expenses[i].HiddenFromIDs = hidden
 	}
 	return expenses, nil
 }
@@ -124,6 +143,25 @@ func (s *Store) listShares(ctx context.Context, expenseID int64) ([]domain.Share
 		shares = append(shares, share)
 	}
 	return shares, rows.Err()
+}
+
+func (s *Store) listHiddenMembers(ctx context.Context, expenseID int64) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT member_id FROM expense_hidden_members WHERE expense_id = ? ORDER BY member_id`, expenseID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	ids := make([]int64, 0)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 func validateShares(amountCents int64, shares []domain.Share) error {
@@ -161,12 +199,12 @@ func (s *Store) CreateExpense(ctx context.Context, expense domain.Expense) (doma
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO expenses (
 			kind, title, amount_cents, payer_id, spent_on, category, notes,
-			recipient_member_id, recipient_name, url, status, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			recipient_member_id, recipient_name, url, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		expense.Kind, strings.TrimSpace(expense.Title), expense.AmountCents, expense.PayerID,
 		expense.SpentOn, nullIfEmpty(expense.Category), nullIfEmpty(expense.Notes),
 		nullInt64Ptr(expense.RecipientMemberID), nullIfEmpty(expense.RecipientName),
-		nullIfEmpty(expense.URL), nullIfEmpty(expense.Status), timestamp, timestamp)
+		nullIfEmpty(expense.URL), timestamp, timestamp)
 	if err != nil {
 		return domain.Expense{}, fmt.Errorf("insert expense: %w", err)
 	}
@@ -175,6 +213,9 @@ func (s *Store) CreateExpense(ctx context.Context, expense domain.Expense) (doma
 		return domain.Expense{}, err
 	}
 	if err := insertShares(ctx, tx, id, expense.Shares); err != nil {
+		return domain.Expense{}, err
+	}
+	if err := insertHiddenMembers(ctx, tx, id, expense.HiddenFromIDs); err != nil {
 		return domain.Expense{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -198,12 +239,12 @@ func (s *Store) UpdateExpense(ctx context.Context, id int64, expense domain.Expe
 	res, err := tx.ExecContext(ctx, `
 		UPDATE expenses SET
 			title = ?, amount_cents = ?, payer_id = ?, spent_on = ?, category = ?, notes = ?,
-			recipient_member_id = ?, recipient_name = ?, url = ?, status = ?, updated_at = ?
+			recipient_member_id = ?, recipient_name = ?, url = ?, updated_at = ?
 		WHERE id = ?`,
 		strings.TrimSpace(expense.Title), expense.AmountCents, expense.PayerID, expense.SpentOn,
 		nullIfEmpty(expense.Category), nullIfEmpty(expense.Notes),
 		nullInt64Ptr(expense.RecipientMemberID), nullIfEmpty(expense.RecipientName),
-		nullIfEmpty(expense.URL), nullIfEmpty(expense.Status), formatTime(now()), id)
+		nullIfEmpty(expense.URL), formatTime(now()), id)
 	if err != nil {
 		return domain.Expense{}, fmt.Errorf("update expense: %w", err)
 	}
@@ -220,13 +261,19 @@ func (s *Store) UpdateExpense(ctx context.Context, id int64, expense domain.Expe
 	if err := insertShares(ctx, tx, id, expense.Shares); err != nil {
 		return domain.Expense{}, err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM expense_hidden_members WHERE expense_id = ?`, id); err != nil {
+		return domain.Expense{}, err
+	}
+	if err := insertHiddenMembers(ctx, tx, id, expense.HiddenFromIDs); err != nil {
+		return domain.Expense{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return domain.Expense{}, err
 	}
 	return s.GetExpense(ctx, id)
 }
 
-// DeleteExpense removes an expense; its shares are removed by the cascade.
+// DeleteExpense removes an expense; its shares and visibility rows cascade.
 func (s *Store) DeleteExpense(ctx context.Context, id int64) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM expenses WHERE id = ?`, id)
 	if err != nil {
@@ -248,6 +295,17 @@ func insertShares(ctx context.Context, tx *sql.Tx, expenseID int64, shares []dom
 			`INSERT INTO expense_shares (expense_id, member_id, share_cents) VALUES (?, ?, ?)`,
 			expenseID, share.MemberID, share.ShareCents); err != nil {
 			return fmt.Errorf("insert expense share: %w", err)
+		}
+	}
+	return nil
+}
+
+func insertHiddenMembers(ctx context.Context, tx *sql.Tx, expenseID int64, memberIDs []int64) error {
+	for _, memberID := range memberIDs {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO expense_hidden_members (expense_id, member_id) VALUES (?, ?)`,
+			expenseID, memberID); err != nil {
+			return fmt.Errorf("insert expense hidden member: %w", err)
 		}
 	}
 	return nil

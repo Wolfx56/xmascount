@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 
 import { api } from '@/lib/api'
-import type { Expense, ExpensesResponse, GiftStatus, GiftsResponse } from '@/lib/types'
+import type { Expense, ExpensesResponse, GiftsResponse } from '@/lib/types'
 
 export function useExpenses(kind: 'gift' | 'extra') {
   const expenses = ref<Expense[]>([])
@@ -35,10 +35,5 @@ export function useExpenses(kind: 'gift' | 'extra') {
     expenses.value = expenses.value.filter((expense) => expense.id !== id)
   }
 
-  function filterByStatus(status: GiftStatus | 'all'): Expense[] {
-    if (status === 'all') return expenses.value
-    return expenses.value.filter((expense) => expense.status === status)
-  }
-
-  return { expenses, loading, error, load, remove, filterByStatus }
+  return { expenses, loading, error, load, remove }
 }

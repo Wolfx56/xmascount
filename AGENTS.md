@@ -28,7 +28,13 @@ consignée dans [`DECISIONS.md`](DECISIONS.md).
 - **SQLite uniquement**, via `modernc.org/sqlite`, pas d'ORM, pas de PostgreSQL.
   Une seule instance applicative ; WAL + `busy_timeout`.
 - **Migrations additives** : ne jamais modifier une migration déjà appliquée.
-  Ajouter `0002_*.sql`.
+  Ajouter `0004_*.sql` (les migrations 0001–0003 existent).
+- **Masquage des cadeaux** : liste noire `expense_hidden_members`, uniquement
+  pour `kind='gift'`. Un membre masqué ne peut être ni payeur ni participant ;
+  l'éditeur ne peut pas se masquer. Aucun bypass admin. Les soldes, totaux et
+  règlements du récap restent globaux, seul le détail visible est filtré.
+- **Statut cadeau supprimé** : ne pas réintroduire `idea/bought/wrapped` ni la
+  colonne `status` (migration 0003).
 - **Auth** : session HttpOnly côté serveur (BFF). Aucun token OIDC dans le
   navigateur. Toute écriture passe par le contrôle CSRF `Origin`.
 - **Permissions** : tout membre connecté gère le contenu partagé ; seul un

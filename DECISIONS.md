@@ -10,8 +10,7 @@ parts. Deux tables imposeraient de dupliquer le moteur de répartition et de
 réunir deux sources dans le récapitulatif.
 
 **Décision** : `expenses.kind ∈ {gift, extra}`. Les champs spécifiques aux
-cadeaux (`recipient_member_id`, `recipient_name`, `url`, `status`) sont
-nullable.
+cadeaux (`recipient_member_id`, `recipient_name`, `url`) sont nullable.
 
 **Conséquence** : agrégats et récapitulatif triviaux ; les onglets filtrent par
 `kind`.
@@ -149,3 +148,29 @@ atomique côté SQLite.
 
 **Pourquoi** : la parité front/back sur les centimes est critique et facile à
 casser ; la CI rend la régression visible avant déploiement.
+
+## D17 — Masquage des cadeaux
+
+**Décision** : un cadeau peut être masqué à certains membres via la table
+`expense_hidden_members` (liste noire). Le cadeau et son prix disparaissent de
+l'onglet Cadeaux et du détail du récap pour ces membres. Les soldes, totaux et
+règlements restent globaux et exacts.
+
+**Règles** : un membre masqué ne peut être ni payeur ni participant, et
+l'utilisateur qui édite ne peut pas se masquer lui-même. Le destinataire peut
+être masqué (surprise). Aucun bypass administrateur. `GET /gifts` filtre par
+viewer, `PATCH`/`DELETE` renvoient `404` si le cadeau est masqué, et le récap
+expose `hasHiddenGifts`.
+
+**Conséquence assumée** : la personne masquée voit des soldes globaux qui
+incluent le cadeau, sans titre ni prix individuel. Cette règle protège
+l'exactitude financière plutôt que de calculer un ledger différent par membre.
+
+## D18 — Suppression du statut cadeau
+
+**Décision** : les états `idea/bought/wrapped` sont supprimés du domaine, de
+l'API, du front et de la base. La migration `0003_drop_gift_status.sql` exécute
+`ALTER TABLE expenses DROP COLUMN status`.
+
+**Pourquoi** : le suivi d'état n'est pas nécessaire ; un cadeau est simplement
+une dépense partagée. La perte des anciennes valeurs de statut est acceptée.

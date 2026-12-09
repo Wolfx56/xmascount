@@ -96,7 +96,7 @@ func validGift() Expense {
 	recipient := int64(2)
 	return Expense{
 		Kind: KindGift, Title: "Coffret thé", AmountCents: 2499, PayerID: 1,
-		SpentOn: "2026-12-09", Status: GiftBought, RecipientMemberID: &recipient,
+		SpentOn: "2026-12-09", RecipientMemberID: &recipient,
 		Shares: []Share{{MemberID: 1, ShareCents: 1250}, {MemberID: 2, ShareCents: 1249}},
 	}
 }
@@ -116,12 +116,6 @@ func TestValidateExpenseGift(t *testing.T) {
 	noRecipient.RecipientMemberID = nil
 	if err := ValidateExpense(noRecipient); err == nil {
 		t.Fatal("missing recipient should be rejected")
-	}
-
-	badStatus := validGift()
-	badStatus.Status = "lost"
-	if err := ValidateExpense(badStatus); err == nil {
-		t.Fatal("invalid status should be rejected")
 	}
 
 	badURL := validGift()
@@ -148,5 +142,16 @@ func TestValidateExpenseExtra(t *testing.T) {
 	expense.Shares[0].ShareCents = 1
 	if err := ValidateExpense(expense); err == nil || !strings.Contains(err.Error(), "somme") {
 		t.Fatalf("sum mismatch error = %v", err)
+	}
+}
+
+func TestExpenseHiddenFrom(t *testing.T) {
+	expense := validGift()
+	expense.HiddenFromIDs = []int64{3, 5}
+	if !expense.HiddenFrom(3) || !expense.HiddenFrom(5) {
+		t.Fatal("expected gift to be hidden")
+	}
+	if expense.HiddenFrom(2) {
+		t.Fatal("unexpected hidden gift")
 	}
 }

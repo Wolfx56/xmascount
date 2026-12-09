@@ -17,17 +17,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useExpenses } from '@/composables/useExpenses'
 import { useMembers } from '@/composables/useMembers'
 import { ApiError } from '@/lib/api'
 import { formatEuros } from '@/lib/format'
-import type { Expense, GiftStatus } from '@/lib/types'
+import type { Expense } from '@/lib/types'
 
 const year = new Date().getFullYear()
-const status = ref<GiftStatus | 'all'>('all')
 const dialogOpen = ref(false)
 const editing = ref<Expense | null>(null)
 const confirmOpen = ref(false)
@@ -47,12 +45,10 @@ const {
   error: expensesError,
   load: loadExpenses,
   remove,
-  filterByStatus,
 } = useExpenses('gift')
 
 const loading = computed(() => membersLoading.value || expensesLoading.value)
 const error = computed(() => membersError.value || expensesError.value)
-const filtered = computed(() => filterByStatus(status.value))
 const totalCents = computed(() => expenses.value.reduce((total, gift) => total + gift.amountCents, 0))
 const participantCount = computed(() => {
   const ids = new Set<number>()
@@ -64,13 +60,6 @@ const participantCount = computed(() => {
 const averagePerParticipant = computed(() =>
   participantCount.value > 0 ? Math.round(totalCents.value / participantCount.value) : 0,
 )
-
-const statusFilters: { value: GiftStatus | 'all'; label: string }[] = [
-  { value: 'all', label: 'Tous' },
-  { value: 'idea', label: 'Idées' },
-  { value: 'bought', label: 'Achetés' },
-  { value: 'wrapped', label: 'Emballés' },
-]
 
 onMounted(loadAll)
 
@@ -182,21 +171,6 @@ function notifyError(err: unknown) {
     </div>
   </div>
 
-  <div class="mb-4 flex flex-wrap items-center gap-2">
-    <Button
-      v-for="filter in statusFilters"
-      :key="filter.value"
-      size="sm"
-      :variant="status === filter.value ? 'default' : 'outline'"
-      @click="status = filter.value"
-    >
-      {{ filter.label }}
-    </Button>
-    <Badge v-if="filtered.length !== expenses.length" variant="outline" class="ml-auto">
-      {{ filtered.length }} / {{ expenses.length }} affichés
-    </Badge>
-  </div>
-
   <div v-if="activeMembers.length === 0 && !loading" class="mb-4 rounded-xl border border-gold/40 bg-accent/50 p-4 text-sm">
     Aucun membre actif. Un administrateur doit d'abord ajouter la famille dans l'onglet
     <RouterLink to="/famille" class="font-medium underline underline-offset-2">Famille</RouterLink>.
@@ -211,21 +185,17 @@ function notifyError(err: unknown) {
     <Button variant="outline" @click="loadAll">Réessayer</Button>
   </div>
 
-  <div v-else-if="filtered.length === 0" class="christmas-card flex flex-col items-center gap-4 px-6 py-14 text-center">
+  <div v-else-if="expenses.length === 0" class="christmas-card flex flex-col items-center gap-4 px-6 py-14 text-center">
     <div class="grid size-16 place-items-center rounded-full bg-primary/10 text-primary ring-1 ring-gold/30">
       <GiftIcon class="size-7" />
     </div>
     <div>
-      <h2 class="font-heading text-2xl font-semibold">
-        {{ expenses.length === 0 ? 'Aucun cadeau pour le moment' : 'Aucun cadeau dans ce filtre' }}
-      </h2>
+      <h2 class="font-heading text-2xl font-semibold">Aucun cadeau pour le moment</h2>
       <p class="mt-1 max-w-md text-sm text-muted-foreground">
-        {{ expenses.length === 0
-          ? 'Ajoutez le premier cadeau, son prix et les personnes qui participent.'
-          : 'Changez de filtre pour voir les autres cadeaux.' }}
+        Ajoutez le premier cadeau, son prix et les personnes qui participent.
       </p>
     </div>
-    <Button v-if="expenses.length === 0 && activeMembers.length > 0" @click="openCreate">
+    <Button v-if="activeMembers.length > 0" @click="openCreate">
       <PlusIcon class="size-4" />
       Ajouter un cadeau
     </Button>
@@ -233,7 +203,7 @@ function notifyError(err: unknown) {
 
   <div v-else class="grid gap-3 sm:grid-cols-2">
     <ExpenseCard
-      v-for="gift in filtered"
+      v-for="gift in expenses"
       :key="gift.id"
       :expense="gift"
       :members="members"

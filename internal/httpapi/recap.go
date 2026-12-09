@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Wolfx56/xmascount/internal/auth"
 	"github.com/Wolfx56/xmascount/internal/domain"
 	"github.com/Wolfx56/xmascount/internal/store"
 )
@@ -27,6 +28,7 @@ type recapTotals struct {
 func recapHandler(st *store.Store) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
+		viewerID := auth.UserFrom(c).MemberID
 		members, err := st.ListMembers(ctx, true)
 		if err != nil {
 			writeStoreError(c, err, "loading recap members", nil)
@@ -39,6 +41,7 @@ func recapHandler(st *store.Store) gin.HandlerFunc {
 		}
 
 		balances, settlements := domain.ComputeRecap(members, expenses)
+		visibleExpenses, hasHiddenGifts := visibleRecapExpenses(expenses, viewerID)
 		memberByID := make(map[int64]domain.Member, len(members))
 		for _, member := range members {
 			memberByID[member.ID] = member
@@ -70,11 +73,27 @@ func recapHandler(st *store.Store) gin.HandlerFunc {
 		}
 
 		c.JSON(http.StatusOK, gin.H{
-			"members":     members,
-			"balances":    balanceDTOs,
-			"settlements": settlements,
-			"expenses":    expenses,
-			"totals":      totals,
+			"members":        members,
+			"balances":       balanceDTOs,
+			"settlements":    settlements,
+			"expenses":       visibleExpenses,
+			"totals":         totals,
+			"hasHiddenGifts": hasHiddenGifts,
 		})
 	}
+}
+
+// visibleRecapExpenses hides gifts the viewer must not see, while keeping the
+// global financial totals and balances intact.
+func visibleRecapExpenses(expenses []domain.Expense, viewerID int64) ([]domain.Expense, bool) {
+	visible := make([]domain.Expense, 0, len(expenses))
+	hasHidden := false
+	for _, expense := range expenses {
+		if expense.Kind == domain.KindGift && expense.HiddenFrom(viewerID) {
+			hasHidden = true
+			continue
+		}
+		visible = append(visible, expense)
+	}
+	return visible, hasHidden
 }
