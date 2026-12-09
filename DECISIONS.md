@@ -99,6 +99,11 @@ extinction, avec départage par identifiant. Au plus `n-1` virements.
 **Pourquoi** : déterministe, explicable, suffisant pour une famille. Ce n'est
 pas nécessairement le nombre minimal absolu de virements.
 
+**Lisibilité** : le récapitulatif affiche la formule de chaque solde
+(`payé − part attribuée = solde net`) et numérote les virements dans l'ordre
+où l'algorithme les produit. Cette présentation explique les résultats sans
+dupliquer ni modifier le calcul financier.
+
 ## D12 — Compose `full` et `host.docker.internal`
 
 **Décision** : le profil `full` de Compose lance l'application dans un
@@ -174,3 +179,65 @@ l'API, du front et de la base. La migration `0003_drop_gift_status.sql` exécute
 
 **Pourquoi** : le suivi d'état n'est pas nécessaire ; un cadeau est simplement
 une dépense partagée. La perte des anciennes valeurs de statut est acceptée.
+
+## D19 — Idées cadeaux dans une table dédiée
+
+**Contexte** : les idées glanées au fil de l'année n'ont ni prix, ni payeur, ni
+parts. Les stocker dans `expenses` imposerait des montants nuls et les ferait
+entrer dans le récapitulatif.
+
+**Décision** : table `gift_ideas` séparée (`0004_gift_ideas.sql`), sans aucun
+champ financier. Une idée peut viser un membre (`recipient_member_id`) ou un
+destinataire libre (`recipient_name`). La visibilité est calculée directement :
+une idée est masquée à son destinataire membre, sans table de masquage et sans
+bypass administrateur. `GET /gift-ideas` filtre, `PATCH`/`DELETE` renvoient
+`404` pour le destinataire.
+
+**Transformation** : le bouton « Créer le cadeau » pré-remplit le formulaire de
+dépense existant (titre, lien, destinataire) ; après création réussie du cadeau,
+le front supprime l'idée. Le serveur ne relie pas les deux objets : une idée
+supprimée ne peut pas être restaurée et aucun montant n'est inventé.
+
+**Conséquence** : les idées ne modifient jamais les parts ni les soldes. La
+table `expenses` reste la seule source financière.
+
+## D20 — Tri et recherche de membres côté front
+
+**Décision** : les listes de membres sont triées côté front avec
+`Intl.Collator('fr', { sensitivity: 'base' })` et recherchées après
+normalisation NFD (accents et casse ignorés). Les sélecteurs de payeur,
+destinataire, participants, personnes masquées et responsable de plat utilisent
+un combobox recherchable.
+
+**Pourquoi** : `COLLATE NOCASE` de SQLite ne supprime pas les accents ; le tri
+serveur reste `active DESC, name NOCASE` pour la stabilité, et le front applique
+l'ordre français attendu (« Élodie » avec les E). La recherche doit accepter
+« elodie » pour « Élodie ».
+
+**Cadeaux** : la liste est triée par défaut par destinataire (ordre français,
+sans destinataire en dernier), avec une bascule « Par payeur ». Le tri est
+purement d'affichage et ne change pas l'ordre de l'API.
+
+**Listes** : Cadeaux et Idées disposent d'un champ de recherche qui filtre la
+liste déjà chargée par titre, notes, lien, destinataire et, selon l'onglet,
+payeur ou auteur. Un sélecteur optionnel restreint la recherche à « Tout »
+(défaut), « Titre », « Destinataire », puis « Payeur » ou « Auteur ». Le
+filtrage réutilise `matchesQuery` et `normalizeText` ; aucun aller-retour
+serveur supplémentaire.
+
+## D21 — Payeurs partagés et destinataires multiples
+
+**Décision** : une dépense peut être avancée par un payeur ou par deux payeurs.
+Deux payeurs se partagent automatiquement le montant à 50/50 ; si le total en
+centimes est impair, le centime restant revient au membre ayant l'identifiant
+le plus petit. Les contributions enregistrées restent en centimes et leur
+somme vaut exactement le montant.
+
+**Destinataires** : un cadeau peut être destiné à plusieurs membres ou à un
+nom libre unique. Chaque destinataire membre est masqué automatiquement du
+cadeau et ne peut pas en être payeur ou participant. Pour les anciennes
+dépenses déjà enregistrées avec cette combinaison, le destinataire conserve sa
+visibilité afin de ne pas cacher un rôle financier existant. La migration 0005
+ajoute les relations `expense_payers` et `expense_recipients` sans modifier les
+migrations précédentes ; elle reprend les payeurs et destinataires déjà
+enregistrés.

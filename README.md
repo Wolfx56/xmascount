@@ -8,15 +8,18 @@ interface aux couleurs de Noël.
 
 ## Fonctionnalités
 
-- **Cadeaux** — liste, prix, destinataire, payeur, participants, confidentialité.
+- **Cadeaux** — liste, prix, un ou plusieurs destinataires, compte partagé
+  (deux payeurs à 50/50), participants et confidentialité.
+- **Idées cadeaux** — liste d'idées sans montant, masquée au destinataire, transformable en cadeau.
 - **Frais annexes** — décoration, transport, boissons, emballage…
 - **Récapitulatif** — soldes par membre et remboursements suggérés.
 - **Repas** — sections par jour, repas, plats et membre assigné.
 - **Famille** — membres, rôles, liaison Keycloak, archivage.
 
-> État actuel : les cinq onglets sont fonctionnels, avec répartition égale ou
-> personnalisée, cadeaux masqués pour préserver les surprises, calcul des soldes
-> en centimes, planning des repas, tests Go et Vitest, CI GitHub Actions. Voir
+> État actuel : les six onglets sont fonctionnels, avec répartition égale ou
+> personnalisée, cadeaux masqués pour préserver les surprises, idées cadeaux
+> secrètes pour leur destinataire, calcul des soldes en centimes, planning des
+> repas, tests Go et Vitest, CI GitHub Actions. Voir
 > [`doc/specification.md`](doc/specification.md).
 
 ## Stack
@@ -124,9 +127,9 @@ make test
 ```
 
 - Domaine : parts, soldes, somme nulle, règlements, validation.
-- Store : migrations, membres, sessions, dépenses, repas, rattachement Keycloak.
-- HTTP : membres, cadeaux, frais, récapitulatif, repas, validation et permissions.
-- Front : Vitest sur les helpers monétaires et la répartition, `vue-tsc`, build Vite.
+- Store : migrations, membres, sessions, dépenses, idées cadeaux, repas, rattachement Keycloak.
+- HTTP : membres, cadeaux, frais, idées cadeaux, récapitulatif, repas, validation et permissions.
+- Front : Vitest sur les helpers monétaires, la répartition, le tri, la recherche de membres et le filtrage des listes, `vue-tsc`, build Vite.
 - CI : `.github/workflows/ci.yml` exécute Go et Web sur chaque push/PR.
 
 ## SQLite et sauvegarde

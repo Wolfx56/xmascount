@@ -90,12 +90,19 @@ Le client choisit :
 Invariant : la somme des parts est **exactement égale** au montant de la
 dépense. Le serveur refuse toute autre valeur (`400`).
 
+Une dépense est avancée par un payeur ou, pour un compte commun, par deux
+payeurs. Dans ce dernier cas, le montant payé est automatiquement réparti à
+50/50 entre eux, indépendamment des participants qui supportent le coût. Si le
+montant contient un centime impair, celui-ci est attribué au membre ayant le
+plus petit identifiant. La somme des contributions payées reste exactement
+égale au montant de la dépense.
+
 ### 5.3 Récapitulatif
 
 Pour chaque membre :
 
 ```
-payé  = Σ montants des dépenses dont il est le payeur
+payé  = Σ contributions avancées par le membre
 dû    = Σ parts des dépenses auxquelles il participe
 solde = payé − dû
 ```
@@ -107,6 +114,11 @@ débiteur paie le plus gros créancier, jusqu'à extinction. Elle produit au plu
 `n − 1` virements, reste déterministe (départage par identifiant) et est
 suffisamment simple à expliquer à la famille. Elle n'est pas garantie
 mathématiquement minimale au sens absolu.
+
+Le récapitulatif explicite le calcul individuel (`payé − part attribuée =
+solde`) et présente les virements dans l'ordre des étapes gloutonnes. Chaque
+étape associe le débiteur au solde le plus négatif au créancier au solde le plus
+positif ; on poursuit quand l'un des deux est soldé.
 
 ### 5.4 Suppression et archivage
 
@@ -127,23 +139,43 @@ avec migration des données existantes vers une saison initiale.
 
 ### 6.1 Cadeaux `/cadeaux`
 
-- Liste des cadeaux : titre, destinataire, prix, payeur, participants.
+- Liste des cadeaux : titre, un ou plusieurs destinataires, prix, un ou deux
+  payeurs et participants.
 - Confidentialité : un cadeau peut être masqué à certains membres. Le cadeau,
   son prix et son détail disparaissent alors pour eux.
-- Le destinataire peut être masqué (cadeau surprise). Le payeur, les
+- Tout destinataire membre est automatiquement masqué du cadeau (cadeau
+  surprise). D'autres membres peuvent également être masqués. Les payeurs, les
   participants et l'utilisateur qui édite voient toujours le cadeau.
 - Aucun bypass administrateur : un admin masqué ne voit pas le cadeau.
-- Création/édition : titre, description, lien, prix, payeur, destinataire
-  (membre ou texte libre), participants, répartition égale ou personnalisée,
-  liste des personnes masquées.
+- Création/édition : titre, description, lien, prix, un ou deux payeurs, un ou
+  plusieurs destinataires membres (ou un destinataire en texte libre),
+  participants, répartition égale ou personnalisée, liste des personnes
+  masquées.
 - Aperçu live de la part de chaque participant avant validation.
 - Suppression avec confirmation.
 - Total des cadeaux et part moyenne.
+- Tri de la liste par destinataire (par défaut, ordre alphabétique français) ou
+  par payeur.
+- Recherche dans la liste par titre, notes, lien, destinataire ou payeur,
+  insensible aux accents et à la casse. Un sélecteur optionnel restreint la
+  recherche à **Tout** (défaut), **Titre**, **Destinataire** ou **Payeur**.
+- Les sélecteurs de membres (payeur, destinataire, participants, personnes
+  masquées) sont recherchables par prénom.
 
 **Critères d'acceptation**
 
 - La somme des parts affichée est toujours égale au prix.
 - Un cadeau peut être offert par un seul membre (payeur non participant).
+- Deux payeurs partagent automatiquement le montant à 50/50 ; le récap crédite
+  chacun de sa contribution réelle et conserve `Σ soldes = 0`.
+- En cas de centime impair, le membre avec l'identifiant le plus petit reçoit
+  le centime restant.
+- Plusieurs membres peuvent être destinataires d'un cadeau ; chacun ne voit ni
+  le cadeau ni son prix. Un destinataire ne peut pas être payeur ou participant
+  au cadeau qui lui est masqué.
+- Pour conserver la visibilité des anciennes dépenses, si un destinataire y
+  était déjà payeur ou participant avant cette règle, il continue à voir cette
+  dépense migrée. Les nouveaux cadeaux refusent cette combinaison.
 - Le destinataire peut être extérieur à la famille (ex. « Mamie »).
 - Une personne masquée ne voit ni le cadeau ni son prix dans l'onglet Cadeaux.
   Elle ne peut pas être payeur ni participante, pour que ses soldes restent
@@ -151,10 +183,36 @@ avec migration des données existantes vers une saison initiale.
 - Un cadeau masqué n'apparaît pas dans le détail du récap de la personne
   concernée, mais les soldes et règlements restent globaux.
 
-### 6.2 Frais annexes `/frais`
+### 6.2 Idées cadeaux `/idees`
+
+- Liste d'idées glanées au fil de l'année : titre obligatoire, lien, notes,
+  destinataire facultatif (membre ou texte libre).
+- Une idée ne porte ni montant, ni payeur, ni parts : elle n'entre jamais dans
+  le récapitulatif.
+- Une idée associée à un membre est **invisible pour ce destinataire**, pour
+  préserver la surprise. Aucun bypass administrateur.
+- Action « Créer le cadeau » : ouvre le formulaire Cadeaux pré-rempli avec le
+  titre, le lien et le destinataire ; le cadeau enregistré remplace l'idée, qui
+  est alors supprimée de la liste.
+- Ajout, édition et suppression avec confirmation.
+- Recherche dans la liste par titre, notes, lien, destinataire ou auteur,
+  insensible aux accents et à la casse. Un sélecteur optionnel restreint la
+  recherche à **Tout** (défaut), **Titre**, **Destinataire** ou **Auteur**.
+
+**Critères d'acceptation**
+
+- Une idée sans destinataire est visible par tous.
+- Une idée destinée à un membre n'apparaît ni dans sa liste, ni dans un accès
+  direct (`PATCH`/`DELETE` renvoient `404`).
+- La transformation en cadeau demande le prix, le payeur et la répartition ;
+  l'idée n'est supprimée qu'après la création réussie du cadeau.
+- Les idées ne modifient ni les parts ni les soldes.
+
+### 6.3 Frais annexes `/frais`
 
 - Même moteur de dépense, avec catégorie : `deco`, `transport`, `drinks`,
-  `packaging`, `other`, et une date.
+  `packaging`, `other`, et une date. Comme pour les cadeaux, un ou deux membres
+  peuvent payer ; deux payeurs partagent automatiquement la somme à 50/50.
 - Liste filtrable par catégorie, total cumulé.
 - Ajout/édition/suppression.
 
@@ -163,11 +221,13 @@ avec migration des données existantes vers une saison initiale.
 - Un frais annexe apparaît immédiatement dans le récapitulatif.
 - Le payeur et les participants sont visibles dans la liste.
 
-### 6.3 Récapitulatif `/recap`
+### 6.4 Récapitulatif `/recap`
 
-- Cartes par membre : payé, dû, solde.
+- Cartes par membre : formule `total payé − part attribuée = solde net`, puis
+  indication claire du montant à recevoir, à payer ou du compte équilibré.
 - Créanciers en vert/doré, débiteurs en rouge.
-- Liste des règlements : « Alice doit 12,50 € à Bob ».
+- Liste numérotée des règlements, dans l'ordre glouton : « Alice doit 12,50 €
+  à Bob », avec une explication concise de l'étape.
 - Tableau détaillé de toutes les dépenses visibles.
 - Si des cadeaux sont masqués au lecteur, le détail les omet et une note
   explique que les soldes, totaux et règlements restent globaux.
@@ -180,7 +240,7 @@ avec migration des données existantes vers une saison initiale.
 - Les montants sont formatés en euros français.
 - Un membre archivé avec un solde non nul reste visible.
 
-### 6.4 Repas `/repas`
+### 6.5 Repas `/repas`
 
 Hiérarchie à trois niveaux :
 
@@ -200,9 +260,11 @@ Hiérarchie à trois niveaux :
 - Les sections sont ordonnées par position, puis par date.
 - La case « fait » est persistée.
 
-### 6.5 Famille `/famille` (admin)
+### 6.6 Famille `/famille` (admin)
 
 - Tableau : nom, email, rôle, statut, liaison Keycloak, couleur.
+- Tri alphabétique français, insensible aux accents, membres actifs d'abord.
+- Recherche par prénom ou email, insensible aux accents et à la casse.
 - Ajout, édition, archivage, réactivation.
 - Couleurs issues d'une palette de Noël.
 - Email facultatif, unique, insensible à la casse.
@@ -227,18 +289,31 @@ sessions
   created_at, expires_at
 
 expenses
-  id, kind (gift|extra), title, amount_cents, payer_id → members,
+  id, kind (gift|extra), title, amount_cents, payer_id → members (principal),
   spent_on, category, notes,
-  recipient_member_id → members, recipient_name, url,
+  recipient_member_id → members (legacy/primary), recipient_name, url,
   created_at, updated_at
+
+expense_payers
+  expense_id → expenses (cascade), member_id → members, paid_cents,
+  PRIMARY KEY (expense_id, member_id)
 
 expense_shares
   expense_id → expenses (cascade), member_id → members,
   share_cents, PRIMARY KEY (expense_id, member_id)
 
+expense_recipients
+  expense_id → expenses (cascade), member_id → members,
+  PRIMARY KEY (expense_id, member_id)
+
 expense_hidden_members
   expense_id → expenses (cascade), member_id → members,
   PRIMARY KEY (expense_id, member_id)
+
+gift_ideas
+  id, title, url, notes,
+  recipient_member_id → members (nullable), recipient_name,
+  created_by_member_id → members, created_at, updated_at
 
 meal_days
   id, date, label, position
@@ -254,14 +329,29 @@ meal_items
 ### Pourquoi une seule table `expenses` ?
 
 Cadeaux et frais annexes partagent exactement le même mécanisme financier
-(montant, payeur, parts). Une seule table garantit que le récapitulatif ne peut
-pas oublier une catégorie et simplifie les agrégats. Les champs spécifiques aux
-cadeaux (`recipient_*`, `url`) sont nullable pour les frais.
+(montant, contributions des payeurs, parts). Une seule table garantit que le
+récapitulatif ne peut pas oublier une catégorie et simplifie les agrégats. Les
+champs spécifiques aux cadeaux (`recipient_*`, `url`) sont nullable pour les
+frais.
 
-`expense_hidden_members` est une liste noire : aucune ligne signifie que le
-cadeau est visible par tous. Ces lignes ne s'appliquent qu'aux cadeaux. Le
+`expense_payers` enregistre les contributions payées en centimes. Une migration
+reprend l'ancien `payer_id` pour chaque dépense ; `payer_id` reste l'identifiant
+principal pour compatibilité. `expense_recipients` conserve le ou les membres
+destinataires et est initialisée depuis l'ancien `recipient_member_id`.
+
+`expense_hidden_members` est une liste de masquages supplémentaires.
+`expense_recipients` masque automatiquement les destinataires membres. Une
+ancienne dépense où le destinataire était déjà payeur ou participant reste
+visible pour préserver son rôle financier ; les nouvelles dépenses refusent ce
+conflit. Ces règles ne concernent que les cadeaux. Le
 statut de cadeau (`idea/bought/wrapped`) a été supprimé par la migration
 `0003_drop_gift_status.sql` et ne fait plus partie du modèle.
+
+`gift_ideas` est volontairement séparée de `expenses` : une idée n'a pas de
+montant et ne doit jamais entrer dans les parts ni dans le récapitulatif. Elle
+devient une dépense uniquement lors de sa transformation en cadeau. La
+visibilité d'une idée est calculée directement depuis `recipient_member_id` :
+aucune table de masquage supplémentaire.
 
 ## 8. Persistance — SQLite
 
@@ -305,6 +395,10 @@ Préfixe `/api/v1`. JSON uniquement. Authentification par session HttpOnly.
 | POST | `/api/v1/gifts` | session | crée un cadeau |
 | PATCH | `/api/v1/gifts/:id` | session | remplace le cadeau, ses parts et sa visibilité |
 | DELETE | `/api/v1/gifts/:id` | session | supprime un cadeau |
+| GET | `/api/v1/gift-ideas` | session | liste des idées visibles pour le lecteur |
+| POST | `/api/v1/gift-ideas` | session | crée une idée cadeau |
+| PATCH | `/api/v1/gift-ideas/:id` | session | remplace le titre, le lien, les notes et le destinataire |
+| DELETE | `/api/v1/gift-ideas/:id` | session | supprime une idée |
 | GET | `/api/v1/expenses?category=` | session | liste des frais annexes, filtre optionnel |
 | POST | `/api/v1/expenses` | session | crée un frais annexe |
 | PATCH | `/api/v1/expenses/:id` | session | remplace le frais et ses parts |
@@ -328,10 +422,20 @@ Notes de contrat :
   `hiddenFromMemberIds`.
 - Un cadeau masqué pour l'utilisateur courant est invisible : `PATCH` et
   `DELETE` renvoient `404`, comme s'il n'existait pas.
-- `hiddenFromMemberIds` ne s'applique qu'aux cadeaux. Le payeur, les
-  participants et l'utilisateur qui édite ne peuvent pas être masqués. Le
-  destinataire peut l'être.
+- `payerIds` contient un ou deux membres ; deux payeurs contribuent à parts
+  égales. `payerId` reste l'identifiant du payeur principal pour compatibilité
+  et pour départager les centimes des parts égales.
+- `recipientMemberIds` contient tous les destinataires membres. Le champ
+  historique `recipientMemberId` continue d'indiquer le premier destinataire.
+- Les membres de `recipientMemberIds` sont masqués automatiquement, sans
+  bypass administrateur, et ne peuvent pas être payeurs ni participants.
+- `hiddenFromMemberIds` permet de masquer le cadeau à d'autres membres. Les
+  payeurs, les participants et l'utilisateur qui édite ne peuvent pas être
+  masqués par cette liste.
 - Aucun bypass administrateur : la règle de visibilité s'applique à tous.
+- `GET /gift-ideas` omet les idées dont le lecteur est le destinataire.
+  `PATCH` et `DELETE` sur une idée masquée renvoient `404`. Une idée portant à
+  la fois `recipientMemberId` et `recipientName` est refusée.
 - `GET /recap` calcule les soldes et totaux sur toutes les dépenses, mais
   filtre le détail `expenses` pour le lecteur. `hasHiddenGifts` signale qu'un
   cadeau au moins est masqué.
@@ -351,12 +455,13 @@ POST /api/v1/gifts
   "title": "Coffret thé",
   "amountCents": 2499,
   "payerId": 1,
+  "payerIds": [1, 2],
   "spentOn": "2026-12-09",
-  "recipientMemberId": 2,
+  "recipientMemberIds": [3, 4],
   "recipientName": "",
   "url": "https://exemple.fr/coffret",
   "notes": "",
-  "hiddenFromMemberIds": [3],
+  "hiddenFromMemberIds": [5],
   "split": { "mode": "equal", "memberIds": [1, 2] }
 }
 ```
@@ -389,17 +494,46 @@ Réponse d'un cadeau ou d'un frais :
   "title": "Coffret thé",
   "amountCents": 2499,
   "payerId": 1,
+  "payerIds": [1],
+  "payerContributions": [
+    { "memberId": 1, "paidCents": 2499 }
+  ],
   "spentOn": "2026-12-09",
   "category": "",
   "notes": "",
   "recipientMemberId": 2,
+  "recipientMemberIds": [2],
   "recipientName": "",
   "url": "",
   "hiddenFromMemberIds": [3],
   "shares": [
-    { "memberId": 1, "shareCents": 1250 },
-    { "memberId": 2, "shareCents": 1249 }
+    { "memberId": 1, "shareCents": 2499 }
   ]
+}
+```
+
+```json
+POST /api/v1/gift-ideas
+{
+  "title": "Rallonge de chantier",
+  "url": "https://exemple.fr/rallonge",
+  "notes": "25 m avec enrouleur",
+  "recipientMemberId": 2
+}
+```
+
+Réponse d'une idée :
+
+```json
+{
+  "id": 4,
+  "title": "Rallonge de chantier",
+  "url": "https://exemple.fr/rallonge",
+  "notes": "25 m avec enrouleur",
+  "recipientMemberId": 2,
+  "createdByMemberId": 1,
+  "createdAt": "2026-12-09T10:00:00Z",
+  "updatedAt": "2026-12-09T10:00:00Z"
 }
 ```
 
@@ -413,9 +547,9 @@ Codes utilisés : `invalid_json`, `invalid_name`, `invalid_email`,
 `invalid_role`, `invalid_color`, `invalid_id`, `invalid_amount`,
 `invalid_split`, `invalid_expense`, `invalid_recipient`, `invalid_visibility`,
 `invalid_label`, `invalid_date`, `invalid_time`, `invalid_title`,
-`invalid_note`, `invalid_direction`, `invalid_kind`, `member_not_found`,
-`unauthenticated`, `forbidden`, `csrf`, `not_found`, `email_exists`,
-`last_admin`, `inactive`, `internal`.
+`invalid_note`, `invalid_direction`, `invalid_kind`, `invalid_idea`,
+`member_not_found`, `unauthenticated`, `forbidden`, `csrf`, `not_found`,
+`email_exists`, `last_admin`, `inactive`, `internal`.
 
 ## 10. Authentification et sécurité
 
@@ -479,7 +613,7 @@ web/                      front Vue + embed.go + handler.go
   src/components/common/  en-têtes, états vides
   src/components/expenses/ formulaire, répartition, carte de dépense
   src/components/meals/   formulaire jour/repas/plat
-  src/views/              les cinq onglets
+  src/views/              les six onglets
 doc/specification.md      ce document
 deploy/keycloak/          realm de développement
 .github/workflows/ci.yml  CI Go + Web
@@ -544,13 +678,14 @@ volume `/data`.
 - **Store** : migrations, CRUD membres, email insensible à la casse, sessions
   valides/expirées/supprimées, rattachement Keycloak par sujet et par email,
   membre inactif, CRUD dépenses avec parts en transaction, visibilité des
-  cadeaux et filtrage par viewer, colonne `status` absente, arbre des repas,
-  cascade et réordonnancement.
-- **HTTP** : `/me`, membres, cadeaux, frais, récapitulatif, jours/repas/plats,
-  validation, protection du dernier admin, règles de visibilité, 404 JSON sur
-  les routes API inconnues.
-- **Front** : Vitest sur les helpers monétaires et la répartition ; `vue-tsc`
-  en mode strict ; build Vite.
+  cadeaux et filtrage par viewer, colonne `status` absente, CRUD idées cadeaux
+  et visibilité au destinataire, arbre des repas, cascade et réordonnancement.
+- **HTTP** : `/me`, membres, cadeaux, frais, idées cadeaux, récapitulatif,
+  jours/repas/plats, validation, protection du dernier admin, règles de
+  visibilité, 404 JSON sur les routes API inconnues.
+- **Front** : Vitest sur les helpers monétaires, la répartition, le tri des
+  membres et des cadeaux, la recherche insensible aux accents ; `vue-tsc` en
+  mode strict ; build Vite.
 - **CI** : GitHub Actions exécute Go vet/test/lint et les tests/typecheck/build
   du front.
 - **Manuel** : `make dev` sans Keycloak, puis `make keycloak-up && make dev-oidc`
@@ -570,6 +705,7 @@ volume `/data`.
 | M6 | Récapitulatif : API + UI | fait |
 | M7 | Repas : API + UI | fait |
 | M8 | finitions, CI, tests front, déploiement | fait (E2E Keycloak à rejouer avec Docker) |
+| M9 | idées cadeaux, tri des cadeaux, recherche de membres | fait |
 
 ## 16. Hors périmètre et évolutions
 

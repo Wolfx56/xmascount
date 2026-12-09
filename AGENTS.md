@@ -5,10 +5,10 @@ Guide des agents IA travaillant dans ce dépôt.
 ## Statut du projet
 
 Xmascount est une application familiale de gestion des cadeaux et repas de
-Noël. Les lots M0–M8 sont en place : serveur Gin, front Vue embarqué, SQLite,
-authentification Keycloak BFF, CRUD Famille, Cadeaux, Frais annexes,
-Récapitulatif et Repas. Les montants sont en centimes, la répartition est
-calculée côté serveur et vérifiée par des tests Go et Vitest.
+Noël. Les lots M0–M9 sont en place : serveur Gin, front Vue embarqué, SQLite,
+authentification Keycloak BFF, CRUD Famille, Cadeaux, Idées cadeaux, Frais
+annexes, Récapitulatif et Repas. Les montants sont en centimes, la répartition
+est calculée côté serveur et vérifiée par des tests Go et Vitest.
 
 Les prochains chantiers sont les évolutions du §16 de la spec (multi-années,
 export, notifications), pas des fonctionnalités manquantes de la v1.
@@ -28,11 +28,17 @@ consignée dans [`DECISIONS.md`](DECISIONS.md).
 - **SQLite uniquement**, via `modernc.org/sqlite`, pas d'ORM, pas de PostgreSQL.
   Une seule instance applicative ; WAL + `busy_timeout`.
 - **Migrations additives** : ne jamais modifier une migration déjà appliquée.
-  Ajouter `0004_*.sql` (les migrations 0001–0003 existent).
-- **Masquage des cadeaux** : liste noire `expense_hidden_members`, uniquement
-  pour `kind='gift'`. Un membre masqué ne peut être ni payeur ni participant ;
-  l'éditeur ne peut pas se masquer. Aucun bypass admin. Les soldes, totaux et
-  règlements du récap restent globaux, seul le détail visible est filtré.
+  Ajouter `0006_*.sql` (les migrations 0001–0005 existent).
+- **Masquage des cadeaux** : liste noire `expense_hidden_members` et
+  destinataires dans `expense_recipients`, uniquement pour `kind='gift'`. Les
+  destinataires sont masqués automatiquement ; un membre masqué ne peut être ni
+  payeur ni participant ; l'éditeur ne peut pas se masquer. Aucun bypass admin.
+  Les soldes, totaux et règlements du récap restent globaux, seul le détail
+  visible est filtré.
+- **Comptes communs** : une dépense peut avoir un ou deux payeurs. Deux payeurs
+  avancent chacun exactement la moitié, avec le centime impair au plus petit
+  identifiant ; le domaine conserve les contributions en centimes et vérifie
+  que `Σ contributions payées = amount_cents`.
 - **Statut cadeau supprimé** : ne pas réintroduire `idea/bought/wrapped` ni la
   colonne `status` (migration 0003).
 - **Auth** : session HttpOnly côté serveur (BFF). Aucun token OIDC dans le
