@@ -1,10 +1,19 @@
 # Xmascount
 
+[![CI](https://github.com/Wolfx56/xmascount/actions/workflows/ci.yml/badge.svg)](https://github.com/Wolfx56/xmascount/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Collect gifts, shared expenses and Christmas meals — a self-hosted,
+single-family app built with Go, Vue and SQLite.
+
 Le tricount des cadeaux et des repas de Noël en famille.
 
 Xmascount remplace le tableur de fin d'année : cadeaux, frais annexes,
 répartition des dépenses, remboursements et planning des repas, dans une
 interface aux couleurs de Noël.
+
+> **Périmètre** : projet personnel, pensé pour une seule famille, une seule
+> instance et un seul Noël à la fois (pas de multi-années ni de multi-tenant).
 
 ## Fonctionnalités
 
@@ -33,7 +42,8 @@ interface aux couleurs de Noël.
 
 ## Démarrage rapide
 
-Prérequis : Go 1.26+, Node 22+, pnpm, Docker (optionnel, pour Keycloak).
+Prérequis : Go 1.26+, Node 24 (ou 22.12+), pnpm 10+, Docker (optionnel, pour
+Keycloak).
 
 ```bash
 make env          # crée .env depuis .env.example
@@ -119,6 +129,7 @@ internal/httpapi/      API Gin
 web/                   front Vue + embed.go
 deploy/keycloak/       realm de développement
 doc/specification.md   spécification complète
+DECISIONS.md           journal des décisions d'architecture
 ```
 
 ## Tests
@@ -148,7 +159,19 @@ Pour sauvegarder : arrêter l'application puis copier le fichier, ou utiliser
 - Contrôle `Origin` sur les écritures.
 - Aucun secret dans le dépôt ; `.env` est ignoré.
 - `XMAS_AUTH_MODE=none` est strictement un mode de développement.
+- Les identifiants Keycloak de développement (`alice`/`bob`, secret du client)
+  ne doivent jamais être réutilisés en production.
+- Politique de divulgation : [`SECURITY.md`](SECURITY.md).
+
+## Contribuer
+
+Les contributions sont bienvenues : voir [`CONTRIBUTING.md`](CONTRIBUTING.md) et
+le [code de conduite](CODE_OF_CONDUCT.md). Pour une faille de sécurité,
+utiliser le signalement privé décrit dans [`SECURITY.md`](SECURITY.md).
 
 ## Licence
 
-Projet privé familial. Ajouter une licence explicite si le dépôt est publié.
+Distribué sous licence [MIT](LICENSE). © 2026 Wolfx56.
+
+Les polices embarquées (Inter, Cormorant Garamond) sont sous SIL OFL 1.1 ;
+voir [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
