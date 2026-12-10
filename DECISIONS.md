@@ -260,3 +260,8 @@ fails unless `xmascount --version` equals the tag.
 releases; development builds show a hash, `dev` or a `-dirty` suffix. No build
 metadata (commit, date) is exposed beyond the version string, and the endpoint
 requires no session.
+
+The release workflow executes `xmascount --version` only for `linux/amd64`,
+the runner architecture. The `linux/arm64` binary never runs there: the job
+checks its ELF architecture (`file` reports `ARM aarch64`) and that the tag
+string was compiled into it, which avoids an `Exec format error`.

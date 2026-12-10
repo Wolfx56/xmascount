@@ -90,8 +90,10 @@ The version shown in the footer comes from the Git tag. Tags follow
 `vMAJOR.MINOR.PATCH`; pushing one triggers
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which reruns
 the tests, rebuilds the Linux binaries with that version, checks that
-`xmascount --version` matches the tag, and publishes the GitHub release with
-the binaries and their checksums.
+`xmascount --version` matches the tag (`amd64` by execution; `arm64`, which
+cannot run on an x86 runner, by verifying its architecture and that the tag is
+embedded), and publishes the GitHub release with the binaries and their
+checksums.
 
 ```bash
 make version                   # version the next build would inject

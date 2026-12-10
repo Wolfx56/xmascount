@@ -45,13 +45,22 @@ jobs:
 
       - name: Verify the binaries report the tag
         run: |
-          for arch in amd64 arm64; do
-            got="$("./bin/linux-${arch}/xmascount" --version)"
-            if [[ "${got}" != "${GITHUB_REF_NAME}" ]]; then
-              echo "linux/${arch}: --version = '${got}', want '${GITHUB_REF_NAME}'" >&2
-              exit 1
-            fi
-          done
+          # The runner is linux/amd64: this binary can be executed directly.
+          got="$("./bin/linux-amd64/xmascount" --version)"
+          if [[ "${got}" != "${GITHUB_REF_NAME}" ]]; then
+            echo "linux/amd64: --version = '${got}', want '${GITHUB_REF_NAME}'" >&2
+            exit 1
+          fi
+          # linux/arm64 cannot run on this runner; check the architecture and
+          # that the tag was compiled into the binary.
+          if ! file bin/linux-arm64/xmascount | grep -q 'ARM aarch64'; then
+            echo "linux/arm64: not an aarch64 binary" >&2
+            exit 1
+          fi
+          if ! grep -aqF -- "${GITHUB_REF_NAME}" bin/linux-arm64/xmascount; then
+            echo "linux/arm64: version '${GITHUB_REF_NAME}' not embedded" >&2
+            exit 1
+          fi
 
       - name: Prepare release assets
         run: |

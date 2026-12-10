@@ -641,11 +641,12 @@ The version is readable without a session on the public
 `GET /api/v1/version` endpoint, printed by `xmascount --version` and logged at
 startup. The shell displays it in the footer. The release workflow
 (`.github/workflows/release.yml`) runs on `v*` tags, rebuilds the Linux
-binaries with `VERSION=${GITHUB_REF_NAME}`, fails unless
-`xmascount --version` equals the tag, and publishes the GitHub release with
-both binaries and a `sha256sums.txt`. The Docker build receives the version as
-a `VERSION` build argument (default `dev`); the Makefile passes it
-automatically.
+binaries with `VERSION=${GITHUB_REF_NAME}`, fails unless the version matches
+the tag (`amd64` by running `xmascount --version`; `arm64` by checking the
+architecture and the embedded tag, since it cannot run on an x86 runner), and
+publishes the GitHub release with both binaries and a `sha256sums.txt`. The
+Docker build receives the version as a `VERSION` build argument (default
+`dev`); the Makefile passes it automatically.
 
 ### Environment variables
 
