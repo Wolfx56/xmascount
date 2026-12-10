@@ -4,7 +4,7 @@ import { AlertCircleIcon, CheckIcon, EyeOffIcon, LightbulbIcon, UsersIcon } from
 import { toast } from 'vue-sonner'
 
 import { Button } from '@/components/ui/button'
-import MemberCombobox from '@/components/common/MemberCombobox.vue'
+import MemberMultiSelect from '@/components/common/MemberMultiSelect.vue'
 import {
   Dialog,
   DialogContent,
@@ -38,23 +38,17 @@ const isOpen = computed({
   set: (value: boolean) => emit('update:open', value),
 })
 
-const activeMembers = computed(() => props.members.filter((member) => member.active))
-const recipientOptions = computed(() => {
-  const list = [...activeMembers.value]
-  if (
-    form.recipientMemberId &&
-    !list.some((member) => member.id === form.recipientMemberId)
-  ) {
-    const current = props.members.find((member) => member.id === form.recipientMemberId)
-    if (current) list.unshift(current)
-  }
-  return list
-})
-const selectedRecipient = computed(() =>
-  props.members.find((member) => member.id === form.recipientMemberId),
+const selectedRecipients = computed(() =>
+  props.members.filter((member) => form.recipientMemberIds.includes(member.id)),
 )
 const hidesFromRecipient = computed(
-  () => form.recipientMode === 'member' && Boolean(selectedRecipient.value),
+  () => form.recipientMode === 'member' && selectedRecipients.value.length > 0,
+)
+const hidesFromSelf = computed(
+  () =>
+    hidesFromRecipient.value &&
+    Boolean(session.member?.id) &&
+    form.recipientMemberIds.includes(session.member?.id ?? 0),
 )
 
 const form = reactive({
@@ -62,7 +56,7 @@ const form = reactive({
   url: '',
   notes: '',
   recipientMode: 'none' as 'none' | 'member' | 'text',
-  recipientMemberId: null as number | null,
+  recipientMemberIds: [] as number[],
   recipientName: '',
 })
 
@@ -74,8 +68,8 @@ const validationMessage = computed<string | null>(() => {
   if (form.url.trim() && !/^https?:\/\/\S+$/i.test(form.url.trim())) {
     return "L'URL doit commencer par http:// ou https://."
   }
-  if (form.recipientMode === 'member' && !form.recipientMemberId) {
-    return 'Choisissez le destinataire ou laissez le champ vide.'
+  if (form.recipientMode === 'member' && form.recipientMemberIds.length === 0) {
+    return 'Choisissez au moins un destinataire ou laissez le champ vide.'
   }
   if (form.recipientMode === 'text' && !form.recipientName.trim()) {
     return 'Saisissez le nom du destinataire ou laissez le champ vide.'
@@ -94,9 +88,14 @@ function resetForm() {
   form.title = props.idea?.title ?? ''
   form.url = props.idea?.url ?? ''
   form.notes = props.idea?.notes ?? ''
-  form.recipientMemberId = props.idea?.recipientMemberId ?? null
+  const recipientIDs = props.idea?.recipientMemberIds?.length
+    ? props.idea.recipientMemberIds
+    : props.idea?.recipientMemberId
+      ? [props.idea.recipientMemberId]
+      : []
+  form.recipientMemberIds = recipientIDs
   form.recipientName = props.idea?.recipientName ?? ''
-  if (props.idea?.recipientMemberId) {
+  if (recipientIDs.length > 0) {
     form.recipientMode = 'member'
   } else if (props.idea?.recipientName) {
     form.recipientMode = 'text'
@@ -118,8 +117,8 @@ async function submit() {
     url: form.url.trim(),
     notes: form.notes.trim(),
   }
-  if (form.recipientMode === 'member' && form.recipientMemberId) {
-    payload.recipientMemberId = form.recipientMemberId
+  if (form.recipientMode === 'member' && form.recipientMemberIds.length > 0) {
+    payload.recipientMemberIds = [...form.recipientMemberIds]
   } else if (form.recipientMode === 'text' && form.recipientName.trim()) {
     payload.recipientName = form.recipientName.trim()
   }
@@ -195,7 +194,7 @@ async function submit() {
               @click="form.recipientMode = 'member'"
             >
               <UsersIcon class="size-3.5" />
-              Un membre
+              Des membres
             </Button>
             <Button
               type="button"
@@ -208,11 +207,13 @@ async function submit() {
             </Button>
           </div>
 
-          <MemberCombobox
+          <MemberMultiSelect
             v-if="form.recipientMode === 'member'"
-            v-model="form.recipientMemberId"
-            :members="recipientOptions"
-            placeholder="Rechercher le destinataire…"
+            v-model="form.recipientMemberIds"
+            :members="members"
+            placeholder="Rechercher un destinataire…"
+            aria-label="Rechercher un destinataire"
+            hint="Sélectionnez une ou plusieurs personnes. L’idée est masquée à tous les destinataires sélectionnés."
           />
           <Input
             v-else-if="form.recipientMode === 'text'"
@@ -228,11 +229,12 @@ async function submit() {
         >
           <EyeOffIcon class="mt-0.5 size-4 shrink-0 text-gold" />
           <span>
-            Cette idée sera invisible pour {{ selectedRecipient?.name }}, pour préserver la
+            Cette idée sera invisible pour
+            {{ selectedRecipients.map((member) => member.name).join(', ') }}, pour préserver la
             surprise.
-            <template v-if="selectedRecipient?.id === session.member?.id">
-              Comme c’est votre propre nom, elle disparaîtra aussi de votre liste après
-              enregistrement.
+            <template v-if="hidesFromSelf">
+              Comme vous faites partie des destinataires, elle disparaîtra aussi de votre liste
+              après enregistrement.
             </template>
           </span>
         </div>

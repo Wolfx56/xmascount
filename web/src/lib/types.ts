@@ -71,6 +71,7 @@ export interface GiftIdea {
   url?: string
   notes?: string
   recipientMemberId?: number | null
+  recipientMemberIds: number[]
   recipientName?: string
   createdByMemberId?: number
   createdAt: string
@@ -86,6 +87,7 @@ export interface GiftIdeaPayload {
   url: string
   notes: string
   recipientMemberId?: number | null
+  recipientMemberIds?: number[]
   recipientName?: string
 }
 

@@ -74,7 +74,10 @@ const convertingIdea = ref<GiftIdea | null>(null)
 const loading = computed(() => membersLoading.value || ideasLoading.value)
 const error = computed(() => membersError.value || ideasError.value)
 const withRecipientCount = computed(
-  () => ideas.value.filter((idea) => idea.recipientMemberId || idea.recipientName).length,
+  () =>
+    ideas.value.filter(
+      (idea) => (idea.recipientMemberIds?.length ?? 0) > 0 || idea.recipientName,
+    ).length,
 )
 const withoutRecipientCount = computed(() => ideas.value.length - withRecipientCount.value)
 const filteredIdeas = computed(() =>
@@ -99,7 +102,7 @@ const giftPreset = computed(() => {
   return {
     title: idea.title,
     url: idea.url ?? '',
-    recipientMemberId: idea.recipientMemberId ?? null,
+    recipientMemberIds: idea.recipientMemberIds ?? [],
     recipientName: idea.recipientName ?? '',
   }
 })
@@ -132,10 +135,22 @@ async function onSaved() {
 }
 
 function recipientLabel(idea: GiftIdea): string {
-  if (idea.recipientMemberId) {
-    return memberById.value.get(idea.recipientMemberId)?.name ?? 'Membre inconnu'
+  const ids = idea.recipientMemberIds?.length
+    ? idea.recipientMemberIds
+    : idea.recipientMemberId
+      ? [idea.recipientMemberId]
+      : []
+  if (ids.length > 0) {
+    return ids
+      .map((id) => memberById.value.get(id)?.name ?? 'Membre inconnu')
+      .join(', ')
   }
   return idea.recipientName || 'Sans destinataire'
+}
+
+function hiddenBadgeLabel(idea: GiftIdea): string {
+  const count = idea.recipientMemberIds?.length ?? (idea.recipientMemberId ? 1 : 0)
+  return count > 1 ? 'Masquée aux destinataires' : 'Masquée au destinataire'
 }
 
 function addedByLabel(idea: GiftIdea): string {
@@ -242,10 +257,10 @@ function notifyError(err: unknown) {
   <div class="mb-4 flex gap-3 rounded-xl border border-gold/40 bg-accent/50 p-4 text-sm">
     <EyeOffIcon class="mt-0.5 size-5 shrink-0 text-gold" />
     <div>
-      <p class="font-medium">Les idées restent secrètes pour leur destinataire.</p>
+      <p class="font-medium">Les idées restent secrètes pour leurs destinataires.</p>
       <p class="mt-0.5 text-muted-foreground">
-        Une idée associée à un membre n’apparaît pas dans sa liste. Vous pouvez ensuite la
-        transformer en cadeau : le prix, le payeur et la répartition seront demandés.
+        Une idée associée à un ou plusieurs membres n’apparaît pas dans leur liste. Vous pouvez
+        ensuite la transformer en cadeau : le prix, le payeur et la répartition seront demandés.
       </p>
     </div>
   </div>
@@ -328,9 +343,9 @@ function notifyError(err: unknown) {
               <UsersIcon class="size-3" />
               {{ recipientLabel(idea) }}
             </Badge>
-            <Badge v-if="idea.recipientMemberId" variant="outline" class="h-5 gap-1">
+            <Badge v-if="(idea.recipientMemberIds?.length ?? 0) > 0 || idea.recipientMemberId" variant="outline" class="h-5 gap-1">
               <EyeOffIcon class="size-3" />
-              Masquée au destinataire
+              {{ hiddenBadgeLabel(idea) }}
             </Badge>
           </div>
         </div>

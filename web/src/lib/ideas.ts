@@ -9,8 +9,13 @@ function memberName(members: Member[], id?: number | null): string {
 }
 
 function recipientName(idea: GiftIdea, members: Member[]): string {
-  if (idea.recipientMemberId) {
-    return memberName(members, idea.recipientMemberId)
+  const ids = idea.recipientMemberIds?.length
+    ? idea.recipientMemberIds
+    : idea.recipientMemberId
+      ? [idea.recipientMemberId]
+      : []
+  if (ids.length > 0) {
+    return ids.map((id) => memberName(members, id)).join(', ')
   }
   return idea.recipientName ?? ''
 }

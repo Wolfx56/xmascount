@@ -17,6 +17,7 @@ function member(partial: Partial<Member> & { id: number; name: string }): Member
 
 function idea(partial: Partial<GiftIdea> & { id: number; title: string }): GiftIdea {
   return {
+    recipientMemberIds: [],
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     ...partial,
@@ -30,9 +31,9 @@ const members = [
 ]
 
 const ideas = [
-  idea({ id: 1, title: 'Écouteurs', notes: 'Bluetooth', recipientMemberId: 2, createdByMemberId: 1 }),
+  idea({ id: 1, title: 'Écouteurs', notes: 'Bluetooth', recipientMemberIds: [2], createdByMemberId: 1 }),
   idea({ id: 2, title: 'Rallonge', url: 'https://example.com/rallonge', recipientName: 'Mamie', createdByMemberId: 2 }),
-  idea({ id: 3, title: 'Livre de cuisine', notes: 'Italien', recipientMemberId: 1 }),
+  idea({ id: 3, title: 'Livre de cuisine', notes: 'Italien', recipientMemberIds: [1, 3] }),
 ]
 
 describe('filterIdeas', () => {
@@ -64,6 +65,7 @@ describe('filterIdeas', () => {
 
   it('narrows the search to the recipient', () => {
     expect(filterIdeas(ideas, members, 'alice', 'recipient').map((i) => i.id)).toEqual([1])
+    expect(filterIdeas(ideas, members, 'bob', 'recipient').map((i) => i.id)).toEqual([3])
     expect(filterIdeas(ideas, members, 'mamie', 'recipient').map((i) => i.id)).toEqual([2])
     expect(filterIdeas(ideas, members, 'rallonge', 'recipient')).toEqual([])
   })

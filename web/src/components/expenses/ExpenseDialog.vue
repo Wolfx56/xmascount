@@ -4,6 +4,7 @@ import { AlertCircleIcon, CheckIcon, EyeOffIcon, GiftIcon, PlusIcon, ReceiptText
 import { toast } from 'vue-sonner'
 
 import MemberCombobox from '@/components/common/MemberCombobox.vue'
+import MemberMultiSelect from '@/components/common/MemberMultiSelect.vue'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -115,7 +116,6 @@ const formError = ref<string | null>(null)
 const showCoPayer = ref(false)
 const participantSearch = ref('')
 const hiddenSearch = ref('')
-const recipientSearch = ref('')
 
 const isOpen = computed({
   get: () => props.open,
@@ -132,6 +132,7 @@ const involvedMemberIds = computed(() => {
   for (const id of form.participantIds) ids.add(id)
   return ids
 })
+const involvedMemberIdList = computed(() => Array.from(involvedMemberIds.value))
 const amountCents = computed(() => parseEuroToCents(form.amount) ?? 0)
 
 function canHideMember(memberId: number): boolean {
@@ -152,18 +153,6 @@ const payerOptions = computed(() => {
 })
 
 const coPayerOptions = computed(() => payerOptions.value.filter((member) => member.id !== form.payerId))
-
-const recipientOptions = computed(() => {
-  const list = [...activeMembers.value]
-  for (const id of form.recipientMemberIds) {
-    if (!list.some((member) => member.id === id)) {
-      const current = props.members.find((member) => member.id === id)
-      if (current) list.unshift(current)
-    }
-  }
-  return list
-})
-const filteredRecipients = computed(() => filterMembers(recipientOptions.value, recipientSearch.value))
 
 const selectableMembers = computed(() => {
   return sortMembers(
@@ -276,6 +265,17 @@ watch(involvedMemberIds, (ids) => {
   }
 })
 
+// A member selected as recipient is revealed automatically, so they leave the
+// explicit hidden list.
+watch(
+  () => form.recipientMemberIds,
+  (ids) => {
+    if (form.hiddenMemberIds.some((id) => ids.includes(id))) {
+      form.hiddenMemberIds = form.hiddenMemberIds.filter((id) => !ids.includes(id))
+    }
+  },
+)
+
 watch(
   () => form.payerId,
   (payerId) => {
@@ -309,7 +309,6 @@ function resetForm() {
   formError.value = null
   participantSearch.value = ''
   hiddenSearch.value = ''
-  recipientSearch.value = ''
 
   const expense = props.expense
   if (!expense) {
@@ -402,15 +401,6 @@ function selectAllParticipants() {
 function clearParticipants() {
   form.participantIds = []
   form.customShares = {}
-}
-
-function toggleRecipient(memberId: number) {
-  if (form.recipientMemberIds.includes(memberId)) {
-    form.recipientMemberIds = form.recipientMemberIds.filter((id) => id !== memberId)
-    return
-  }
-  form.recipientMemberIds = [...form.recipientMemberIds, memberId]
-  form.hiddenMemberIds = form.hiddenMemberIds.filter((id) => id !== memberId)
 }
 
 function setVisibilityMode(mode: 'all' | 'hidden') {
@@ -629,45 +619,16 @@ async function submit() {
                 Texte libre
               </Button>
             </div>
-            <div v-if="form.recipientMode === 'member'" class="grid gap-2">
-              <Input
-                v-model="recipientSearch"
-                class="h-8"
-                type="search"
-                placeholder="Rechercher un destinataire…"
-                aria-label="Rechercher un destinataire"
-              />
-              <div class="grid max-h-40 gap-1.5 overflow-y-auto rounded-lg border border-border/70 bg-background/60 p-2 sm:grid-cols-2">
-                <label
-                  v-for="member in filteredRecipients"
-                  :key="member.id"
-                  class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/60"
-                >
-                  <Checkbox
-                    :model-value="form.recipientMemberIds.includes(member.id)"
-                    @update:model-value="toggleRecipient(member.id)"
-                  />
-                  <Avatar class="size-6">
-                    <AvatarFallback
-                      :style="{ backgroundColor: member.color, color: textColorFor(member.color) }"
-                      class="text-[10px] font-semibold"
-                    >
-                      {{ initials(member.name) }}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span class="min-w-0 flex-1 truncate text-sm">{{ member.name }}</span>
-                  <Badge v-if="member.id === currentMemberId" variant="outline" class="text-[10px]">Vous</Badge>
-                  <Badge v-else-if="involvedMemberIds.has(member.id)" variant="outline" class="text-[10px]">Payeur / participant</Badge>
-                  <Badge v-else-if="!member.active" variant="outline" class="text-[10px]">Archivé</Badge>
-                </label>
-              </div>
-              <p v-if="filteredRecipients.length === 0" class="text-xs text-muted-foreground">
-                Aucun membre ne correspond à la recherche.
-              </p>
-              <p class="text-xs text-muted-foreground">
-                Sélectionnez une ou plusieurs personnes. Le cadeau est masqué à ses destinataires, sauf s’ils le paient ou participent à son financement.
-              </p>
-            </div>
+            <MemberMultiSelect
+              v-if="form.recipientMode === 'member'"
+              v-model="form.recipientMemberIds"
+              :members="members"
+              :current-member-id="currentMemberId"
+              :involved-member-ids="involvedMemberIdList"
+              placeholder="Rechercher un destinataire…"
+              aria-label="Rechercher un destinataire"
+              hint="Sélectionnez une ou plusieurs personnes. Le cadeau est masqué à ses destinataires, sauf s’ils le paient ou participent à son financement."
+            />
             <Input
               v-else
               v-model="form.recipientName"

@@ -28,7 +28,7 @@ relevant sections before any implementation. Any deviation must be recorded in
 - **SQLite only**, via `modernc.org/sqlite`, no ORM, no PostgreSQL. A single
   application instance; WAL + `busy_timeout`.
 - **Additive migrations**: never modify an already applied migration. Add
-  `0006_*.sql` (migrations 0001–0005 exist).
+  `0007_*.sql` (migrations 0001–0006 exist).
 - **Gift hiding**: blocklist `expense_hidden_members` and recipients in
   `expense_recipients`, only for `kind='gift'`. Recipients are hidden
   automatically unless they are payer or participant (buying for oneself is

@@ -313,6 +313,10 @@ gift_ideas
   recipient_member_id → members (nullable), recipient_name,
   created_by_member_id → members, created_at, updated_at
 
+gift_idea_recipients
+  idea_id → gift_ideas (cascade), member_id → members,
+  PRIMARY KEY (idea_id, member_id)
+
 meal_days
   id, date, label, position
 
@@ -346,8 +350,10 @@ status (`idea/bought/wrapped`) was removed by migration
 
 `gift_ideas` is deliberately separate from `expenses`: an idea has no amount
 and must never enter shares or the summary. It becomes an expense only when
-converted into a gift. Idea visibility is computed directly from
-`recipient_member_id`: no additional hiding table.
+converted into a gift. An idea can target several members through
+`gift_idea_recipients`; `recipient_member_id` remains the first recipient for
+compatibility. The idea is hidden from every member recipient, with no
+additional hiding table.
 
 ## 8. Persistence — SQLite
 
@@ -393,7 +399,7 @@ Prefix `/api/v1`. JSON only. Authentication through an HttpOnly session.
 | DELETE | `/api/v1/gifts/:id` | session | deletes a gift |
 | GET | `/api/v1/gift-ideas` | session | list of ideas visible to the reader |
 | POST | `/api/v1/gift-ideas` | session | creates a gift idea |
-| PATCH | `/api/v1/gift-ideas/:id` | session | replaces the title, link, notes and recipient |
+| PATCH | `/api/v1/gift-ideas/:id` | session | replaces the title, link, notes and recipients |
 | DELETE | `/api/v1/gift-ideas/:id` | session | deletes an idea |
 | GET | `/api/v1/expenses?category=` | session | list of extra expenses, optional filter |
 | POST | `/api/v1/expenses` | session | creates an extra expense |
@@ -428,9 +434,12 @@ Contract notes:
 - `hiddenFromMemberIds` hides the gift from other members. Payers, participants
   and the editing user cannot be hidden through this list.
 - No administrator bypass: the visibility rule applies to everyone.
-- `GET /gift-ideas` omits ideas for which the reader is the recipient.
-  `PATCH` and `DELETE` on a hidden idea return `404`. An idea carrying both
-  `recipientMemberId` and `recipientName` is rejected.
+- `GET /gift-ideas` omits ideas for which the reader is any of the recipients.
+  `PATCH` and `DELETE` on a hidden idea return `404`. `PATCH /gift-ideas/:id`
+  replaces the whole recipient list. `recipientMemberIds` contains all member
+  recipients; the legacy `recipientMemberId` field is still accepted alone and
+  keeps indicating the first recipient. An idea carrying both member
+  recipients and `recipientName` is rejected.
 - `GET /recap` computes balances and totals over all expenses, but filters the
   `expenses` detail for the reader. `hasHiddenGifts` signals that at least one
   gift is hidden.
@@ -513,7 +522,7 @@ POST /api/v1/gift-ideas
   "title": "Rallonge de chantier",
   "url": "https://exemple.fr/rallonge",
   "notes": "25 m avec enrouleur",
-  "recipientMemberId": 2
+  "recipientMemberIds": [2, 3]
 }
 ```
 
@@ -526,6 +535,7 @@ Response for an idea:
   "url": "https://exemple.fr/rallonge",
   "notes": "25 m avec enrouleur",
   "recipientMemberId": 2,
+  "recipientMemberIds": [2, 3],
   "createdByMemberId": 1,
   "createdAt": "2026-12-09T10:00:00Z",
   "updatedAt": "2026-12-09T10:00:00Z"
@@ -699,12 +709,13 @@ passes the Git tag automatically. The database lives in the `/data` volume.
 
 - **Domain**: equal and custom shares, division remainder, payer not
   participating, gift/extra-expense validation, balances, zero sum,
-  settlements, `Expense.HiddenFrom`.
+  settlements, `Expense.HiddenFrom`, `GiftIdea.HiddenFrom` with several
+  recipients.
 - **Store**: migrations, member CRUD, case-insensitive email, valid/expired/
   deleted sessions, Keycloak linking by subject and by email, inactive member,
   expense CRUD with shares in a transaction, gift visibility and viewer
-  filtering, missing `status` column, gift idea CRUD and recipient visibility,
-  meal tree, cascade and reordering.
+  filtering, missing `status` column, gift idea CRUD and multi-recipient
+  visibility, meal tree, cascade and reordering.
 - **HTTP**: `/me`, `/version`, members, gifts, extra expenses, gift ideas,
   summary, days/meals/dishes, validation, last-admin protection, visibility
   rules, JSON 404 on unknown API routes.

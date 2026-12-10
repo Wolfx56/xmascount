@@ -20,8 +20,8 @@ interface.
 
 - **Gifts** — list, price, one or more recipients, shared account
   (two payers at 50/50), participants and privacy.
-- **Gift ideas** — idea list without amounts, hidden from the recipient,
-  convertible into a gift.
+- **Gift ideas** — idea list without amounts, one or more recipients, hidden
+  from every recipient, convertible into a gift.
 - **Extra expenses** — decoration, transport, drinks, wrapping…
 - **Summary** — per-member balances and suggested reimbursements.
 - **Meals** — sections by day, meals, dishes and assigned member.
@@ -29,7 +29,7 @@ interface.
 
 > Current state: the six tabs are functional, with equal or custom
 > splitting, gifts hidden to preserve surprises (a recipient who pays or
-> takes part can buy for themselves), gift ideas kept secret from their
+> takes part can buy for themselves), gift ideas kept secret from every
 > recipient, balance calculation in cents, meal planning, Go and Vitest
 > tests, GitHub Actions CI. See
 > [`doc/specification.md`](doc/specification.md).

@@ -265,3 +265,21 @@ The release workflow executes `xmascount --version` only for `linux/amd64`,
 the runner architecture. The `linux/arm64` binary never runs there: the job
 checks its ELF architecture (`file` reports `ARM aarch64`) and that the tag
 string was compiled into it, which avoids an `Exec format error`.
+
+## D23 — Several recipients for a gift idea
+
+**Context**: an idea such as a board game or a shared experience can be meant
+for several members. The original model stored a single `recipient_member_id`,
+so the front end could only offer a single-recipient picker.
+
+**Decision**: migration `0006_gift_idea_recipients.sql` adds the
+`gift_idea_recipients` relation, mirroring `expense_recipients`, and backfills
+it from the legacy column. The first recipient is still duplicated into
+`recipient_member_id` for compatibility; `recipientMemberIds` is the source of
+truth. An idea is hidden from **every** member recipient, with no hiding table
+and no administrator bypass. The free-text recipient remains a single name:
+it designates no account and needs no per-person visibility rule.
+
+**Consequence**: the idea form uses the same multi-select checklist as gift
+recipients, and converting an idea into a gift pre-fills all its recipients.
+Ideas still never touch shares or balances.

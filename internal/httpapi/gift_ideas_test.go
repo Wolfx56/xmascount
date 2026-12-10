@@ -60,8 +60,8 @@ func TestGiftIdeaVisibility(t *testing.T) {
 
 	// The dev member is member 1. An idea for them must be invisible to them.
 	rec := performJSON(t, r, http.MethodPost, "/api/v1/gift-ideas", map[string]any{
-		"title":             "Cadeau surprise",
-		"recipientMemberId": 1,
+		"title":              "Cadeau surprise",
+		"recipientMemberIds": []int{1},
 	})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create hidden idea: %d %s", rec.Code, rec.Body.String())
@@ -94,6 +94,63 @@ func TestGiftIdeaVisibility(t *testing.T) {
 	}
 }
 
+func TestGiftIdeaMultipleRecipients(t *testing.T) {
+	r, _ := newTestRouter(t)
+
+	rec := performJSON(t, r, http.MethodPost, "/api/v1/members", map[string]any{
+		"name": "Bob", "email": "bob@example.com", "role": "member", "color": "#14532D",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create member: %d %s", rec.Code, rec.Body.String())
+	}
+	var bob struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &bob); err != nil || bob.ID == 0 {
+		t.Fatalf("member = %s (%v)", rec.Body.String(), err)
+	}
+
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/gift-ideas", map[string]any{
+		"title":              "Rallonge de chantier",
+		"recipientMemberIds": []int64{bob.ID, bob.ID},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create idea: %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		ID                 int64   `json:"id"`
+		RecipientMemberID  *int64  `json:"recipientMemberId"`
+		RecipientMemberIDs []int64 `json:"recipientMemberIds"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if len(created.RecipientMemberIDs) != 1 || created.RecipientMemberIDs[0] != bob.ID {
+		t.Fatalf("recipients = %+v, want a single deduplicated member", created.RecipientMemberIDs)
+	}
+	if created.RecipientMemberID == nil || *created.RecipientMemberID != bob.ID {
+		t.Fatalf("legacy recipient = %v, want %d", created.RecipientMemberID, bob.ID)
+	}
+
+	// The legacy single field remains accepted and maps to the same list.
+	rec = performJSON(t, r, http.MethodPatch, "/api/v1/gift-ideas/"+itoa(created.ID), map[string]any{
+		"title":             "Rallonge",
+		"recipientMemberId": bob.ID,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("legacy patch: %d %s", rec.Code, rec.Body.String())
+	}
+	var updated struct {
+		RecipientMemberIDs []int64 `json:"recipientMemberIds"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if len(updated.RecipientMemberIDs) != 1 || updated.RecipientMemberIDs[0] != bob.ID {
+		t.Fatalf("legacy recipients = %+v", updated.RecipientMemberIDs)
+	}
+}
+
 func TestGiftIdeaValidation(t *testing.T) {
 	r, _ := newTestRouter(t)
 
@@ -101,7 +158,10 @@ func TestGiftIdeaValidation(t *testing.T) {
 		{"title": ""},
 		{"title": "Idée", "url": "pas-une-url"},
 		{"title": "Idée", "recipientMemberId": 1, "recipientName": "Mamie"},
+		{"title": "Idée", "recipientMemberIds": []int{1}, "recipientName": "Mamie"},
 		{"title": "Idée", "recipientMemberId": 999},
+		{"title": "Idée", "recipientMemberIds": []int{1, 999}},
+		{"title": "Idée", "recipientMemberIds": []int{0}},
 	}
 	for _, body := range cases {
 		rec := performJSON(t, r, http.MethodPost, "/api/v1/gift-ideas", body)

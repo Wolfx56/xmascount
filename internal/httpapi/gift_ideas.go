@@ -16,11 +16,12 @@ import (
 )
 
 type giftIdeaRequest struct {
-	Title             string `json:"title"`
-	URL               string `json:"url"`
-	Notes             string `json:"notes"`
-	RecipientMemberID *int64 `json:"recipientMemberId"`
-	RecipientName     string `json:"recipientName"`
+	Title              string  `json:"title"`
+	URL                string  `json:"url"`
+	Notes              string  `json:"notes"`
+	RecipientMemberID  *int64  `json:"recipientMemberId"`
+	RecipientMemberIDs []int64 `json:"recipientMemberIds"`
+	RecipientName      string  `json:"recipientName"`
 }
 
 func listGiftIdeas(st *store.Store) gin.HandlerFunc {
@@ -130,13 +131,26 @@ func prepareGiftIdea(ctx context.Context, st *store.Store, req giftIdeaRequest, 
 		RecipientName:     strings.TrimSpace(req.RecipientName),
 		CreatedByMemberID: viewerID,
 	}
-	if req.RecipientMemberID != nil && *req.RecipientMemberID > 0 {
-		recipientID := *req.RecipientMemberID
+	recipientIDs := req.RecipientMemberIDs
+	if recipientIDs == nil && req.RecipientMemberID != nil && *req.RecipientMemberID > 0 {
+		recipientIDs = []int64{*req.RecipientMemberID}
+	}
+	seen := make(map[int64]bool, len(recipientIDs))
+	deduped := make([]int64, 0, len(recipientIDs))
+	for _, recipientID := range recipientIDs {
+		if recipientID <= 0 {
+			return domain.GiftIdea{}, invalidInput("invalid_recipient", "Le destinataire sélectionné est introuvable.")
+		}
 		if _, ok := memberByID[recipientID]; !ok {
 			return domain.GiftIdea{}, invalidInput("member_not_found", "Le destinataire sélectionné est introuvable.")
 		}
-		idea.RecipientMemberID = &recipientID
+		if seen[recipientID] {
+			continue
+		}
+		seen[recipientID] = true
+		deduped = append(deduped, recipientID)
 	}
+	idea.RecipientMemberIDs = deduped
 
 	if err := domain.ValidateGiftIdea(idea); err != nil {
 		return domain.GiftIdea{}, invalidInput("invalid_idea", "%s", err.Error())
