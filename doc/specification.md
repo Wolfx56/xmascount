@@ -378,6 +378,7 @@ Prefix `/api/v1`. JSON only. Authentication through an HttpOnly session.
 | Method | Route | Access | Description |
 |---|---|---|---|
 | GET | `/healthz` | public | liveness |
+| GET | `/api/v1/version` | public | application version (build tag) |
 | GET | `/auth/login?redirect=` | public | starts the OIDC flow |
 | GET | `/auth/callback` | public | Keycloak return |
 | POST | `/auth/logout` | session | destroys the session, returns `{redirect}` |
@@ -618,6 +619,34 @@ front end.
 
 ## 13. Build, run, deployment
 
+### Versioning
+
+The version is injected at build time into `internal/version.Version` with
+`-ldflags` by `make build`, `make build-for-linux` and
+`make build-for-linux-all`. Its source is the Git tag, through
+`git describe --tags --always --dirty`:
+
+- clean tagged commit → exactly `v1.2.3`;
+- commits after a tag → `v1.2.3-4-gabc1234`;
+- untagged repository → the short commit hash;
+- modified tree → a `-dirty` suffix;
+- `go run` / `make dev` → `dev`.
+
+`VERSION=v1.2.3 make build` overrides the value, which is useful when building
+from an archive without `.git`. `make version` prints the value that the next
+build would inject. Release tags follow `vMAJOR.MINOR.PATCH` (with the `v`);
+`web/package.json`'s version is not the application version.
+
+The version is readable without a session on the public
+`GET /api/v1/version` endpoint, printed by `xmascount --version` and logged at
+startup. The shell displays it in the footer. The release workflow
+(`.github/workflows/release.yml`) runs on `v*` tags, rebuilds the Linux
+binaries with `VERSION=${GITHUB_REF_NAME}`, fails unless
+`xmascount --version` equals the tag, and publishes the GitHub release with
+both binaries and a `sha256sums.txt`. The Docker build receives the version as
+a `VERSION` build argument (default `dev`); the Makefile passes it
+automatically.
+
 ### Environment variables
 
 | Variable | Default | Purpose |
@@ -644,6 +673,7 @@ front end.
 | `make build-for-linux-all` | Linux amd64 + arm64 |
 | `make web-dev` | Vite only |
 | `make web-build` | front-end build |
+| `make version` | prints the version the next build would inject |
 | `make test` | vet + Go tests + front tests + typecheck |
 | `make lint` | golangci-lint |
 | `make keycloak-up` | development Keycloak on `:8081` |
@@ -660,8 +690,9 @@ front end.
 ### Docker
 
 The `Dockerfile` builds the front end with Node, then the static Go binary,
-and copies only the binary into a distroless image. The database lives in the
-`/data` volume.
+and copies only the binary into a distroless image. The build accepts a
+`VERSION` argument injected with `-ldflags` (default `dev`); the Makefile
+passes the Git tag automatically. The database lives in the `/data` volume.
 
 ## 14. Tests
 
@@ -673,9 +704,9 @@ and copies only the binary into a distroless image. The database lives in the
   expense CRUD with shares in a transaction, gift visibility and viewer
   filtering, missing `status` column, gift idea CRUD and recipient visibility,
   meal tree, cascade and reordering.
-- **HTTP**: `/me`, members, gifts, extra expenses, gift ideas, summary,
-  days/meals/dishes, validation, last-admin protection, visibility rules, JSON
-  404 on unknown API routes.
+- **HTTP**: `/me`, `/version`, members, gifts, extra expenses, gift ideas,
+  summary, days/meals/dishes, validation, last-admin protection, visibility
+  rules, JSON 404 on unknown API routes.
 - **Front end**: Vitest on money helpers, splitting, member and gift sorting,
   accent-insensitive search; `vue-tsc` in strict mode; Vite build.
 - **CI**: GitHub Actions runs Go vet/test/lint and the front-end

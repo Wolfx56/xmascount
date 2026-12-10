@@ -13,7 +13,7 @@ LOAD_ENV    := set -a; [ -f .env ] && . ./.env; set +a;
 
 .DEFAULT_GOAL := help
 
-.PHONY: help env deps run dev dev-oidc server server-oidc web-dev web-build web-typecheck \
+.PHONY: help env version deps run dev dev-oidc server server-oidc web-dev web-build web-typecheck \
 	build build-for-linux build-for-linux-all test test-go test-web lint fmt tidy ci \
 	keycloak-up keycloak-down keycloak-logs keycloak-reset docker-build docker-up docker-down \
 	db-reset clean ensure-dist
@@ -26,6 +26,9 @@ help: ## List available targets
 
 env: .env ## Create .env from .env.example
 	@echo ".env ready (development values)."
+
+version: ## Print the version injected into a build (from the Git tag)
+	@echo $(VERSION)
 
 ensure-dist: ## Ensure web/dist exists (for go embed)
 	@mkdir -p web/dist && touch web/dist/.gitkeep
@@ -116,10 +119,10 @@ keycloak-reset: ## Reset Keycloak and reimport the realm (keeps the app database
 	docker compose up -d keycloak
 
 docker-build: ## Build the application image
-	docker compose --profile full build app
+	VERSION=$(VERSION) docker compose --profile full build app
 
 docker-up: ## Start Keycloak + the application (full profile)
-	docker compose --profile full up -d --build
+	VERSION=$(VERSION) docker compose --profile full up -d --build
 
 docker-down: ## Stop the full stack
 	docker compose --profile full down

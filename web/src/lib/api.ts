@@ -1,3 +1,5 @@
+import type { VersionResponse } from '@/lib/types'
+
 const API_BASE = '/api/v1'
 
 export class ApiError extends Error {
@@ -62,6 +64,7 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  getVersion: () => request<VersionResponse>('/version'),
 }
 
 export async function logout(): Promise<void> {

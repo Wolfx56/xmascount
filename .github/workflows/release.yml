@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate tag format
+        run: |
+          if [[ ! "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag ${GITHUB_REF_NAME} must follow vMAJOR.MINOR.PATCH" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Test
+        run: make test
+
+      - name: Build Linux binaries with the tag as version
+        run: VERSION="${GITHUB_REF_NAME}" make build-for-linux-all
+
+      - name: Verify the binaries report the tag
+        run: |
+          for arch in amd64 arm64; do
+            got="$("./bin/linux-${arch}/xmascount" --version)"
+            if [[ "${got}" != "${GITHUB_REF_NAME}" ]]; then
+              echo "linux/${arch}: --version = '${got}', want '${GITHUB_REF_NAME}'" >&2
+              exit 1
+            fi
+          done
+
+      - name: Prepare release assets
+        run: |
+          mkdir -p bin/release
+          cp bin/linux-amd64/xmascount bin/release/xmascount-linux-amd64
+          cp bin/linux-arm64/xmascount bin/release/xmascount-linux-arm64
+          (cd bin/release && sha256sum xmascount-linux-amd64 xmascount-linux-arm64 > sha256sums.txt)
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --verify-tag \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            bin/release/xmascount-linux-amd64 \
+            bin/release/xmascount-linux-arm64 \
+            bin/release/sha256sums.txt

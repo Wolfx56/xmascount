@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import {
   GiftIcon,
@@ -25,12 +25,23 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useTheme } from '@/composables/useTheme'
+import { api } from '@/lib/api'
 import { initials, textColorFor } from '@/lib/format'
 import { useSessionStore } from '@/stores/session'
 
 const session = useSessionStore()
 const route = useRoute()
 const { isDark, toggle } = useTheme()
+
+const appVersion = ref('')
+
+onMounted(async () => {
+  try {
+    appVersion.value = (await api.getVersion()).version
+  } catch {
+    // The version is decorative: a failed lookup must not disturb the UI.
+  }
+})
 
 const navItems = computed(() => {
   const items = [
@@ -155,9 +166,13 @@ async function signOut() {
     <footer class="border-t border-border/60 py-5">
       <div class="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-4 text-xs text-muted-foreground sm:flex-row sm:px-6">
         <span>Xmascount — le tricount des fêtes de fin d'année.</span>
-        <span class="inline-flex items-center gap-1.5">
+        <span class="inline-flex flex-wrap items-center justify-center gap-1.5 text-center">
           <span class="size-1.5 rounded-full bg-gold" />
           Fait avec soin pour la famille
+          <template v-if="appVersion">
+            <span aria-hidden="true">·</span>
+            <span class="tabular-nums" title="Version de l'application">{{ appVersion }}</span>
+          </template>
         </span>
       </div>
     </footer>

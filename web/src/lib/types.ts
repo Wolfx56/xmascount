@@ -16,6 +16,10 @@ export interface MeResponse {
   isAdmin: boolean
 }
 
+export interface VersionResponse {
+  version: string
+}
+
 export interface MembersResponse {
   members: Member[]
 }

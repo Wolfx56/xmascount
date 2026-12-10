@@ -138,3 +138,17 @@ func TestUnknownAPIReturnsJSON(t *testing.T) {
 		t.Fatalf("content type = %q", ct)
 	}
 }
+
+func TestVersionRoute(t *testing.T) {
+	r, _ := newTestRouter(t)
+	rec := performJSON(t, r, http.MethodGet, "/api/v1/version", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /version status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Version == "" {
+		t.Fatalf("GET /version = %s (%v)", rec.Body.String(), err)
+	}
+}

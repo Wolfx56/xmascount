@@ -84,6 +84,27 @@ make run
 the application on <http://localhost:8080>. For an OIDC deployment, set
 `XMAS_BASE_URL`, `XMAS_OIDC_*` and pass `XMAS_AUTH_MODE=oidc`.
 
+### Versioning
+
+The version shown in the footer comes from the Git tag. Tags follow
+`vMAJOR.MINOR.PATCH`; pushing one triggers
+[`.github/workflows/release.yml`](.github/workflows/release.yml), which reruns
+the tests, rebuilds the Linux binaries with that version, checks that
+`xmascount --version` matches the tag, and publishes the GitHub release with
+the binaries and their checksums.
+
+```bash
+make version                   # version the next build would inject
+make build                     # version from git describe
+./bin/xmascount --version
+VERSION=v1.2.3 make build      # override (no .git, CI, source archive)
+```
+
+A clean tagged commit displays exactly `v1.2.3`; commits after a tag show
+`v1.2.3-4-gabc1234`, an untagged repository shows the short commit hash, and
+a modified tree adds `-dirty`. `make dev` shows `dev`. The value is also
+exposed read-only on the public `GET /api/v1/version` endpoint.
+
 ## Configuration
 
 All variables are described in [`.env.example`](.env.example) and in the
@@ -112,6 +133,7 @@ make web-dev              # Vite only
 make build                # front end + embedded binary
 make build-for-linux      # Linux amd64 (LINUX_ARCH=arm64 supported)
 make build-for-linux-all  # Linux amd64 + arm64
+make version              # version the next build would inject
 make test                 # vet + Go tests + front tests + typecheck
 make lint                 # golangci-lint
 make keycloak-up          # development Keycloak
@@ -142,7 +164,7 @@ make test
 
 - Domain: shares, balances, zero sum, settlements, validation.
 - Store: migrations, members, sessions, expenses, gift ideas, meals, Keycloak linking.
-- HTTP: members, gifts, extra expenses, gift ideas, summary, meals, validation and permissions.
+- HTTP: version, members, gifts, extra expenses, gift ideas, summary, meals, validation and permissions.
 - Front end: Vitest on money helpers, splitting, sorting, member search and list filtering, `vue-tsc`, Vite build.
 - CI: `.github/workflows/ci.yml` runs Go and Web on every push/PR.
 

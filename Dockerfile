@@ -8,11 +8,14 @@ RUN pnpm build
 
 FROM golang:1.26-alpine AS build
 WORKDIR /src
+ARG VERSION=dev
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/xmascount ./cmd/server
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
+    -ldflags="-s -w -X github.com/Wolfx56/xmascount/internal/version.Version=${VERSION}" \
+    -o /out/xmascount ./cmd/server
 
 FROM gcr.io/distroless/static-debian12
 COPY --from=build /out/xmascount /xmascount

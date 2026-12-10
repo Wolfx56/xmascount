@@ -75,6 +75,7 @@ make run                  # full build + embedded binary (:8080)
 make build                # front end + bin/xmascount
 make build-for-linux      # Linux (LINUX_ARCH=amd64 by default)
 make build-for-linux-all  # Linux amd64 + arm64
+make version              # version the next build would inject
 make test                 # go vet + Go tests + front tests + vue-tsc
 make test-go
 make test-web

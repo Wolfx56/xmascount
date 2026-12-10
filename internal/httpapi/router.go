@@ -13,6 +13,7 @@ import (
 	"github.com/Wolfx56/xmascount/internal/auth"
 	"github.com/Wolfx56/xmascount/internal/domain"
 	"github.com/Wolfx56/xmascount/internal/store"
+	"github.com/Wolfx56/xmascount/internal/version"
 	"github.com/Wolfx56/xmascount/web"
 )
 
@@ -24,6 +25,7 @@ func New(st *store.Store, a *auth.Auth, logger *slog.Logger) *gin.Engine {
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+	r.GET("/api/v1/version", versionHandler(version.Version))
 	a.Routes(r)
 
 	api := r.Group("/api/v1")

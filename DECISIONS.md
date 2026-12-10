@@ -239,3 +239,24 @@ recipient must be involved so as not to create a gift that would be
 immediately hidden from them. Migration 0005 adds the `expense_payers` and
 `expense_recipients` relations without modifying previous migrations; it
 carries over already recorded payers and recipients.
+
+## D22 — The application version comes from the Git tag
+
+**Context**: the binary already carried a version injected with `-ldflags`,
+but it was only visible in the logs and the `--version` flag. The Docker build
+did not inject it, and the Vue front end is compiled before the Go binary, so
+it cannot know the version at build time.
+
+**Decision**: the Git tag (`vMAJOR.MINOR.PATCH`) is the single source. The
+Makefile derives it with `git describe --tags --always --dirty`, the Docker
+build receives it as a `VERSION` build argument, and `web/package.json`'s
+version is not used. The server exposes it on the public
+`GET /api/v1/version` endpoint; the front end fetches it once and displays it
+in the footer, silently ignoring a failure. The release workflow only runs on
+`v*` tags, rebuilds the Linux binaries with `VERSION=${GITHUB_REF_NAME}` and
+fails unless `xmascount --version` equals the tag.
+
+**Consequence**: the displayed version always matches the published tag for
+releases; development builds show a hash, `dev` or a `-dirty` suffix. No build
+metadata (commit, date) is exposed beyond the version string, and the endpoint
+requires no session.
