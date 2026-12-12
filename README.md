@@ -23,7 +23,8 @@ interface.
 - **Gift ideas** — idea list without amounts, one or more recipients, hidden
   from every recipient, convertible into a gift.
 - **Extra expenses** — decoration, transport, drinks, wrapping…
-- **Summary** — per-member balances and suggested reimbursements.
+- **Summary** — per-member balances and suggested reimbursements, with
+  recorded payments, remaining balances and an undo action.
 - **Meals** — sections by day, meals, dishes and assigned member.
 - **Family** — members, roles, Keycloak linking, archiving.
 
@@ -164,9 +165,9 @@ DECISIONS.md           architecture decision log
 make test
 ```
 
-- Domain: shares, balances, zero sum, settlements, validation.
-- Store: migrations, members, sessions, expenses, gift ideas, meals, Keycloak linking.
-- HTTP: version, members, gifts, extra expenses, gift ideas, summary, meals, validation and permissions.
+- Domain: shares, balances, zero sum, settlements, reimbursements, validation.
+- Store: migrations, members, sessions, expenses, gift ideas, reimbursements, meals, Keycloak linking.
+- HTTP: version, members, gifts, extra expenses, gift ideas, reimbursements, summary, meals, validation and permissions.
 - Front end: Vitest on money helpers, splitting, sorting, member search and list filtering, `vue-tsc`, Vite build.
 - CI: `.github/workflows/ci.yml` runs Go and Web on every push/PR.
 

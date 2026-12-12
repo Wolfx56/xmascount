@@ -283,3 +283,38 @@ it designates no account and needs no per-person visibility rule.
 **Consequence**: the idea form uses the same multi-select checklist as gift
 recipients, and converting an idea into a gift pre-fills all its recipients.
 Ideas still never touch shares or balances.
+
+## D24 — Recorded reimbursements are deducted from balances
+
+**Context**: the summary proposes settlements, but nothing tracked whether a
+family member had actually paid them back. A purely visual checklist would not
+survive a refresh, would not be shared, and would become wrong as soon as an
+expense changed the balances.
+
+**Decision**: migration `0007_reimbursements.sql` adds a `reimbursements`
+table (`from_member_id`, `to_member_id`, `amount_cents`, `created_by_member_id`,
+`created_at`). `ComputeRecap` receives the recorded reimbursements and applies
+them to each member's position:
+
+```
+balance = paid − owed + reimbursements sent − reimbursements received
+```
+
+The compute remains pure and still guarantees `Σ balances = 0`. The API creates
+and deletes reimbursements; `GET /recap` returns the history and the
+per-balance `reimbursedSentCents` / `reimbursedReceivedCents`.
+
+**Why deduct from balances**: a reimbursement is real money that moved. After a
+payment, the remaining suggested steps must be recomputed from what is still
+owed, otherwise the list contradicts reality and later expenses would be
+applied on top of a debt already paid.
+
+**Guard**: `POST /reimbursements` refuses an amount that exceeds the sender's
+remaining debt or the receiver's remaining credit (`409`). This blocks double
+submissions and stale suggestions after a concurrent change, without needing
+optimistic locking on a single-instance SQLite app.
+
+**Consequence**: displayed balances are residual balances, not the theoretical
+`paid − owed`. Cancelling a reimbursement restores the previous state. When
+multi-year support arrives, the table will need a `season_id` like expenses;
+for now reimbursements belong to the single current Christmas.

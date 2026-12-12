@@ -100,23 +100,34 @@ of paid contributions remains exactly equal to the expense amount.
 For each member:
 
 ```
-paid    = Σ contributions advanced by the member
-owed    = Σ shares of the expenses they participate in
-balance = paid − owed
+paid     = Σ contributions advanced by the member
+owed     = Σ shares of the expenses they participate in
+sent     = Σ reimbursements already paid by the member
+received = Σ reimbursements already received by the member
+balance  = paid − owed + sent − received
 ```
 
-Global invariant: `Σ balances = 0`.
+Global invariant: `Σ balances = 0`, including after reimbursements.
 
-Settlements are computed with a greedy heuristic: the largest debtor pays the
-largest creditor until exhaustion. It produces at most `n − 1` transfers,
-remains deterministic (tie-break by identifier) and is simple enough to explain
-to the family. It is not guaranteed to be mathematically minimal in the
-absolute sense.
+Settlements are computed with a greedy heuristic: the largest remaining debtor
+pays the largest remaining creditor until exhaustion. It produces at most
+`n − 1` transfers, remains deterministic (tie-break by identifier) and is simple
+enough to explain to the family. It is not guaranteed to be mathematically
+minimal in the absolute sense.
 
-The summary makes the individual calculation explicit (`paid − assigned share
-= balance`) and presents transfers in greedy step order. Each step matches the
-debtor with the most negative balance to the creditor with the most positive
-balance; you continue when one of the two is settled.
+When a proposed settlement is marked as done, the payment is **recorded**
+server-side (shared by the family) and deducted from both balances. Displayed
+balances are therefore the **remaining** balances; they reach zero once
+everything has been reimbursed. A recorded reimbursement can be cancelled,
+which restores the previous balances. Adding or deleting an expense afterwards
+automatically recomputes the remaining steps while keeping past reimbursements.
+
+The summary makes the individual calculation explicit (`paid − assigned share +
+reimbursements sent − reimbursements received = remaining balance`) and presents
+remaining transfers in greedy step order. Each step matches the debtor with the
+most negative balance to the creditor with the most positive balance; the list
+advances as soon as one of the two is settled. Completed reimbursements stay
+visible, greyed out, as history.
 
 ### 5.4 Deletion and archiving
 
@@ -220,21 +231,30 @@ migration of existing data to an initial season.
 
 ### 6.4 Summary `/recap`
 
-- Cards per member: formula `total paid − assigned share = net balance`, then
-  a clear indication of the amount to receive, to pay, or of the balanced
-  account.
+- Cards per member: formula `total paid − assigned share + reimbursements sent
+  − reimbursements received = remaining balance`, then a clear indication of the
+  amount still to receive, to pay, or of the balanced account.
 - Creditors in green/gold, debtors in red.
-- Numbered list of settlements, in greedy order: "Alice owes €12.50 to Bob",
-  with a concise explanation of the step.
+- Numbered list of remaining settlements, in greedy order: "Alice owes €12.50
+  to Bob", with a concise explanation of the step. The first step is highlighted.
+- Each step can be marked "Remboursé": the payment is recorded, deducted from
+  the balances and the remaining steps are recalculated. Completed
+  reimbursements appear greyed out below, with their date and an undo action.
 - Detailed table of all visible expenses.
 - If gifts are hidden from the reader, the detail omits them and a note
   explains that balances, totals and settlements remain global.
 - Alert if the zero-sum invariant is violated (should not happen).
-- Explicit empty state if there is no expense.
+- Explicit empty state if there is no expense; "Tout est remboursé" once the
+  remaining balances are zero.
 
 **Acceptance criteria**
 
-- The sum of displayed balances equals zero.
+- The sum of displayed balances equals zero, including after reimbursements.
+- Marking a settlement deducts it from both members' balances and removes it
+  from the proposals.
+- A reimbursement cannot exceed the sender's remaining debt or the receiver's
+  remaining credit (`409`); this rejects duplicated or stale suggestions.
+- Cancelling a reimbursement restores the previous balances and proposals.
 - Amounts are formatted in French euros.
 - An archived member with a non-zero balance remains visible.
 
@@ -405,7 +425,9 @@ Prefix `/api/v1`. JSON only. Authentication through an HttpOnly session.
 | POST | `/api/v1/expenses` | session | creates an extra expense |
 | PATCH | `/api/v1/expenses/:id` | session | replaces the expense and its shares |
 | DELETE | `/api/v1/expenses/:id` | session | deletes an expense |
-| GET | `/api/v1/recap` | session | members, balances, settlements, visible detail, totals and `hasHiddenGifts` |
+| GET | `/api/v1/recap` | session | members, balances, settlements, reimbursements, visible detail, totals and `hasHiddenGifts` |
+| POST | `/api/v1/reimbursements` | session | records a completed reimbursement (`fromMemberId`, `toMemberId`, `amountCents`) |
+| DELETE | `/api/v1/reimbursements/:id` | session | cancels a recorded reimbursement |
 | GET | `/api/v1/meal-days` | session | full meal tree |
 | POST | `/api/v1/meal-days` | session | creates a day |
 | PATCH/DELETE | `/api/v1/meal-days/:id` | session | edits / deletes a day |
@@ -442,7 +464,14 @@ Contract notes:
   recipients and `recipientName` is rejected.
 - `GET /recap` computes balances and totals over all expenses, but filters the
   `expenses` detail for the reader. `hasHiddenGifts` signals that at least one
-  gift is hidden.
+  gift is hidden. Each balance carries `reimbursedSentCents` and
+  `reimbursedReceivedCents`; `reimbursements` lists recorded payments in
+  chronological order.
+- `POST /reimbursements` only accepts a transfer consistent with the current
+  remaining balances: the sender must still owe at least the amount and the
+  receiver must still be credited with at least the amount (`409` otherwise).
+  This rejects duplicated or stale suggestions. Deleting an unknown
+  reimbursement returns `404`.
 - `PATCH /meals/:id` replaces the label and time.
 - `PATCH /meal-items/:id` replaces the title, assigned member, note and `done`
   state; this is also what the front end sends to tick a dish.

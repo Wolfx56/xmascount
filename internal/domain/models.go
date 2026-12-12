@@ -149,12 +149,28 @@ type MealItem struct {
 	Position int    `json:"position"`
 }
 
-// Balance is a member's position in the recap.
+// Balance is a member's position in the recap. BalanceCents is the residual
+// balance once recorded reimbursements are applied:
+// paid - owed + reimbursed sent - reimbursed received.
 type Balance struct {
-	MemberID     int64 `json:"memberId"`
-	PaidCents    int64 `json:"paidCents"`
-	OwedCents    int64 `json:"owedCents"`
-	BalanceCents int64 `json:"balanceCents"`
+	MemberID                int64 `json:"memberId"`
+	PaidCents               int64 `json:"paidCents"`
+	OwedCents               int64 `json:"owedCents"`
+	ReimbursedSentCents     int64 `json:"reimbursedSentCents"`
+	ReimbursedReceivedCents int64 `json:"reimbursedReceivedCents"`
+	BalanceCents            int64 `json:"balanceCents"`
+}
+
+// Reimbursement is a payment actually made from one member to another, recorded
+// when a proposed settlement is marked as done. It reduces the sender's debt
+// and the receiver's credit without changing expenses or totals.
+type Reimbursement struct {
+	ID                int64     `json:"id"`
+	FromMemberID      int64     `json:"fromMemberId"`
+	ToMemberID        int64     `json:"toMemberId"`
+	AmountCents       int64     `json:"amountCents"`
+	CreatedByMemberID int64     `json:"createdByMemberId"`
+	CreatedAt         time.Time `json:"createdAt"`
 }
 
 // Transfer is a settlement proposed by the recap: From pays Amount to To.
