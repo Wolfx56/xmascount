@@ -11,10 +11,12 @@ import (
 )
 
 type recapBalance struct {
-	Member       domain.Member `json:"member"`
-	PaidCents    int64         `json:"paidCents"`
-	OwedCents    int64         `json:"owedCents"`
-	BalanceCents int64         `json:"balanceCents"`
+	Member                  domain.Member `json:"member"`
+	PaidCents               int64         `json:"paidCents"`
+	OwedCents               int64         `json:"owedCents"`
+	ReimbursedSentCents     int64         `json:"reimbursedSentCents"`
+	ReimbursedReceivedCents int64         `json:"reimbursedReceivedCents"`
+	BalanceCents            int64         `json:"balanceCents"`
 }
 
 type recapTotals struct {
@@ -39,8 +41,13 @@ func recapHandler(st *store.Store) gin.HandlerFunc {
 			writeStoreError(c, err, "loading recap expenses", nil)
 			return
 		}
+		reimbursements, err := st.ListReimbursements(ctx)
+		if err != nil {
+			writeStoreError(c, err, "loading recap reimbursements", nil)
+			return
+		}
 
-		balances, settlements := domain.ComputeRecap(members, expenses)
+		balances, settlements := domain.ComputeRecap(members, expenses, reimbursements)
 		visibleExpenses, hasHiddenGifts := visibleRecapExpenses(expenses, viewerID)
 		memberByID := make(map[int64]domain.Member, len(members))
 		for _, member := range members {
@@ -53,10 +60,12 @@ func recapHandler(st *store.Store) gin.HandlerFunc {
 				member = domain.Member{ID: balance.MemberID, Name: "Membre inconnu"}
 			}
 			balanceDTOs = append(balanceDTOs, recapBalance{
-				Member:       member,
-				PaidCents:    balance.PaidCents,
-				OwedCents:    balance.OwedCents,
-				BalanceCents: balance.BalanceCents,
+				Member:                  member,
+				PaidCents:               balance.PaidCents,
+				OwedCents:               balance.OwedCents,
+				ReimbursedSentCents:     balance.ReimbursedSentCents,
+				ReimbursedReceivedCents: balance.ReimbursedReceivedCents,
+				BalanceCents:            balance.BalanceCents,
 			})
 		}
 
@@ -76,6 +85,7 @@ func recapHandler(st *store.Store) gin.HandlerFunc {
 			"members":        members,
 			"balances":       balanceDTOs,
 			"settlements":    settlements,
+			"reimbursements": reimbursements,
 			"expenses":       visibleExpenses,
 			"totals":         totals,
 			"hasHiddenGifts": hasHiddenGifts,

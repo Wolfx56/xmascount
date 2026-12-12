@@ -58,6 +58,10 @@ func New(st *store.Store, a *auth.Auth, logger *slog.Logger) *gin.Engine {
 
 	api.GET("/recap", recapHandler(st))
 
+	reimbursements := api.Group("/reimbursements")
+	reimbursements.POST("", createReimbursement(st, logger))
+	reimbursements.DELETE("/:id", deleteReimbursement(st, logger))
+
 	mealDays := api.Group("/meal-days")
 	mealDays.GET("", listMealDays(st))
 	mealDays.POST("", createMealDay(st, logger))

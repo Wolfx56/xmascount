@@ -3,11 +3,14 @@ import { computed, onMounted, ref } from 'vue'
 import {
   ArrowRightIcon,
   CheckCircle2Icon,
+  CheckIcon,
   EyeOffIcon,
   GiftIcon,
+  LoaderCircleIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
   ScaleIcon,
+  Undo2Icon,
   UsersIcon,
   WalletIcon,
 } from '@lucide/vue'
@@ -28,12 +31,14 @@ import {
 } from '@/components/ui/table'
 import { ApiError, api } from '@/lib/api'
 import { formatEuros, formatShortDate, initials, textColorFor } from '@/lib/format'
-import type { Expense, Member, RecapBalance, RecapResponse } from '@/lib/types'
+import type { Expense, Member, RecapBalance, RecapResponse, RecapSettlement } from '@/lib/types'
 
 const year = new Date().getFullYear()
 const recap = ref<RecapResponse | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
+const busySettlement = ref<string | null>(null)
+const undoingID = ref<number | null>(null)
 
 const categoryLabel: Record<string, string> = {
   deco: 'Décoration',
@@ -64,25 +69,76 @@ const settlements = computed(() =>
     to: membersById.value.get(settlement.toMemberId),
   })),
 )
+const reimbursements = computed(() =>
+  (recap.value?.reimbursements ?? []).map((entry) => ({
+    ...entry,
+    from: membersById.value.get(entry.fromMemberId),
+    to: membersById.value.get(entry.toMemberId),
+  })),
+)
 const expenses = computed(() => recap.value?.expenses ?? [])
 const totals = computed(() => recap.value?.totals)
 const activeCount = computed(() => (recap.value?.members ?? []).filter((member) => member.active).length)
 const creditorCount = computed(() => balances.value.filter((balance) => balance.balanceCents > 0).length)
 const debtorCount = computed(() => balances.value.filter((balance) => balance.balanceCents < 0).length)
 
-onMounted(loadRecap)
+onMounted(() => loadRecap())
 
-async function loadRecap() {
-  loading.value = true
+async function loadRecap(showLoading = true) {
+  if (showLoading) loading.value = true
   try {
     recap.value = await api.get<RecapResponse>('/recap')
     error.value = null
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Impossible de charger le récapitulatif.'
+    if (showLoading) {
+      error.value = err instanceof Error ? err.message : 'Impossible de charger le récapitulatif.'
+    }
     notifyError(err)
   } finally {
     loading.value = false
   }
+}
+
+function settlementKey(settlement: RecapSettlement): string {
+  return `${settlement.fromMemberId}-${settlement.toMemberId}-${settlement.amountCents}`
+}
+
+async function markSettled(settlement: RecapSettlement) {
+  if (busySettlement.value) return
+  busySettlement.value = settlementKey(settlement)
+  try {
+    await api.post('/reimbursements', {
+      fromMemberId: settlement.fromMemberId,
+      toMemberId: settlement.toMemberId,
+      amountCents: settlement.amountCents,
+    })
+    toast.success('Remboursement enregistré.')
+    await loadRecap(false)
+  } catch (err) {
+    notifyError(err)
+    await loadRecap(false)
+  } finally {
+    busySettlement.value = null
+  }
+}
+
+async function undoReimbursement(entry: { id: number }) {
+  if (undoingID.value !== null) return
+  undoingID.value = entry.id
+  try {
+    await api.delete(`/reimbursements/${entry.id}`)
+    toast.success('Remboursement annulé.')
+    await loadRecap(false)
+  } catch (err) {
+    notifyError(err)
+    await loadRecap(false)
+  } finally {
+    undoingID.value = null
+  }
+}
+
+function hasReimbursementAdjustments(balance: RecapBalance): boolean {
+  return balance.reimbursedSentCents > 0 || balance.reimbursedReceivedCents > 0
 }
 
 function balanceClass(balance: RecapBalance): string {
@@ -227,11 +283,21 @@ function notifyError(err: unknown) {
               <Badge v-if="!balance.member.active" variant="outline" class="text-[10px]">Archivé</Badge>
             </div>
             <div class="mt-2 rounded-lg bg-muted/40 px-2.5 py-2">
-              <p class="text-[11px] text-muted-foreground">Calcul du solde</p>
+              <p class="text-[11px] text-muted-foreground">Solde restant</p>
               <p class="mt-0.5 flex flex-wrap items-baseline gap-x-1 text-xs tabular-nums">
                 <span>Payé {{ formatEuros(balance.paidCents) }}</span>
                 <span aria-hidden="true">−</span>
                 <span>part {{ formatEuros(balance.owedCents) }}</span>
+                <template v-if="hasReimbursementAdjustments(balance)">
+                  <template v-if="balance.reimbursedSentCents > 0">
+                    <span aria-hidden="true">+</span>
+                    <span>versé {{ formatEuros(balance.reimbursedSentCents) }}</span>
+                  </template>
+                  <template v-if="balance.reimbursedReceivedCents > 0">
+                    <span aria-hidden="true">−</span>
+                    <span>reçu {{ formatEuros(balance.reimbursedReceivedCents) }}</span>
+                  </template>
+                </template>
                 <span aria-hidden="true">=</span>
                 <span class="font-semibold" :class="balanceClass(balance)">
                   {{ formatEuros(balance.balanceCents) }}
@@ -250,23 +316,36 @@ function notifyError(err: unknown) {
       </section>
 
       <section class="christmas-card p-4 sm:p-5">
-        <h2 class="mb-3 font-heading text-xl font-semibold">Remboursements suggérés</h2>
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <h2 class="font-heading text-xl font-semibold">Remboursements suggérés</h2>
+          <Badge v-if="settlements.length > 0" variant="outline">
+            {{ settlements.length }} restant{{ settlements.length > 1 ? 's' : '' }}
+          </Badge>
+        </div>
         <p class="mb-3 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           Étapes gloutonnes : le débiteur au solde le plus négatif rembourse le créancier au solde
-          le plus positif. On passe au suivant quand l’un des deux est soldé.
+          le plus positif. Cochez une étape quand le remboursement a eu lieu : elle est déduite des
+          soldes et les étapes suivantes sont recalculées.
         </p>
         <div v-if="settlements.length === 0" class="flex flex-col items-center gap-2 py-8 text-center">
           <div class="grid size-12 place-items-center rounded-full bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
             <CheckCircle2Icon class="size-6" />
           </div>
-          <p class="text-sm font-medium">Tout le monde est quitte</p>
-          <p class="text-xs text-muted-foreground">Aucun remboursement nécessaire pour le moment.</p>
+          <p class="text-sm font-medium">
+            {{ reimbursements.length > 0 ? 'Tout est remboursé' : 'Tout le monde est quitte' }}
+          </p>
+          <p class="text-xs text-muted-foreground">
+            {{ reimbursements.length > 0
+              ? 'Les soldes restants sont à zéro.'
+              : 'Aucun remboursement nécessaire pour le moment.' }}
+          </p>
         </div>
         <ol v-else class="space-y-2" aria-label="Ordre des remboursements">
           <li
             v-for="(settlement, index) in settlements"
-            :key="`${settlement.fromMemberId}-${settlement.toMemberId}-${index}`"
-            class="flex items-center gap-2 rounded-xl border border-border/70 bg-background/60 p-2.5"
+            :key="`${settlementKey(settlement)}-${index}`"
+            class="flex flex-wrap items-center gap-2 rounded-xl border bg-background/60 p-2.5"
+            :class="index === 0 ? 'border-gold/70 ring-2 ring-gold/30' : 'border-border/70'"
           >
             <Badge variant="outline" class="shrink-0 tabular-nums">Étape {{ index + 1 }}</Badge>
             <Avatar class="size-7">
@@ -295,11 +374,64 @@ function notifyError(err: unknown) {
                 {{ initials(settlement.to?.name ?? '?') }}
               </AvatarFallback>
             </Avatar>
+            <Button
+              size="sm"
+              variant="outline"
+              class="ml-auto sm:ml-0"
+              :disabled="busySettlement !== null"
+              :aria-label="`Marquer le remboursement de ${settlement.from?.name ?? 'ce membre'} à ${settlement.to?.name ?? 'ce membre'} comme effectué`"
+              @click="markSettled(settlement)"
+            >
+              <LoaderCircleIcon
+                v-if="busySettlement === settlementKey(settlement)"
+                class="size-4 animate-spin"
+              />
+              <CheckIcon v-else class="size-4" />
+              <span class="hidden sm:inline">Remboursé</span>
+            </Button>
           </li>
         </ol>
+
+        <div v-if="reimbursements.length > 0" class="mt-4 border-t border-border/60 pt-3">
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <h3 class="text-sm font-medium text-muted-foreground">Déjà remboursés</h3>
+            <Badge variant="outline">{{ reimbursements.length }}</Badge>
+          </div>
+          <ul class="space-y-2" aria-label="Remboursements effectués">
+            <li
+              v-for="entry in reimbursements"
+              :key="entry.id"
+              class="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/40 p-2.5 opacity-60"
+            >
+              <CheckCircle2Icon class="size-4 shrink-0 text-pine dark:text-emerald-400" />
+              <p class="min-w-0 flex-1 truncate text-sm line-through">
+                <span class="font-medium">{{ entry.from?.name ?? 'Membre inconnu' }}</span>
+                <span class="text-muted-foreground"> a remboursé </span>
+                <span class="font-semibold tabular-nums">{{ formatEuros(entry.amountCents) }}</span>
+                <span class="text-muted-foreground"> à </span>
+                <span class="font-medium">{{ entry.to?.name ?? 'Membre inconnu' }}</span>
+              </p>
+              <span class="hidden text-xs text-muted-foreground sm:inline">
+                {{ formatShortDate(entry.createdAt) }}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                :disabled="undoingID !== null"
+                :aria-label="`Annuler le remboursement de ${entry.from?.name ?? 'ce membre'} à ${entry.to?.name ?? 'ce membre'}`"
+                title="Annuler ce remboursement"
+                @click="undoReimbursement(entry)"
+              >
+                <LoaderCircleIcon v-if="undoingID === entry.id" class="size-4 animate-spin" />
+                <Undo2Icon v-else class="size-4" />
+              </Button>
+            </li>
+          </ul>
+        </div>
+
         <div class="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
           <ScaleIcon class="size-4 text-gold" />
-          Proposition calculée automatiquement, à ajuster si besoin.
+          Proposition calculée automatiquement à partir des soldes restants.
         </div>
       </section>
     </div>

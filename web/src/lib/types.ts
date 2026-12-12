@@ -123,6 +123,8 @@ export interface RecapBalance {
   member: Member
   paidCents: number
   owedCents: number
+  reimbursedSentCents: number
+  reimbursedReceivedCents: number
   balanceCents: number
 }
 
@@ -130,6 +132,15 @@ export interface RecapSettlement {
   fromMemberId: number
   toMemberId: number
   amountCents: number
+}
+
+export interface Reimbursement {
+  id: number
+  fromMemberId: number
+  toMemberId: number
+  amountCents: number
+  createdByMemberId: number
+  createdAt: string
 }
 
 export interface RecapTotals {
@@ -144,6 +155,7 @@ export interface RecapResponse {
   members: Member[]
   balances: RecapBalance[]
   settlements: RecapSettlement[]
+  reimbursements: Reimbursement[]
   expenses: Expense[]
   totals: RecapTotals
   hasHiddenGifts: boolean
