@@ -357,12 +357,12 @@ function notifyError(err: unknown) {
               </AvatarFallback>
             </Avatar>
             <div class="min-w-0 flex-1 text-sm">
-              <p class="truncate">
-                <span class="font-medium">{{ settlement.from?.name ?? 'Membre inconnu' }}</span>
-                <span class="text-muted-foreground"> doit </span>
-                <span class="font-semibold tabular-nums">{{ formatEuros(settlement.amountCents) }}</span>
-                <span class="text-muted-foreground"> à </span>
-                <span class="font-medium">{{ settlement.to?.name ?? 'Membre inconnu' }}</span>
+              <p class="flex flex-wrap items-baseline gap-x-1">
+                <span class="min-w-0 truncate font-medium">{{ settlement.from?.name ?? 'Membre inconnu' }}</span>
+                <span class="shrink-0 text-muted-foreground">doit</span>
+                <span class="shrink-0 whitespace-nowrap font-semibold tabular-nums">{{ formatEuros(settlement.amountCents) }}</span>
+                <span class="shrink-0 text-muted-foreground">à</span>
+                <span class="min-w-0 truncate font-medium">{{ settlement.to?.name ?? 'Membre inconnu' }}</span>
               </p>
             </div>
             <ArrowRightIcon class="size-4 text-muted-foreground" />
@@ -404,12 +404,12 @@ function notifyError(err: unknown) {
               class="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/40 p-2.5 opacity-60"
             >
               <CheckCircle2Icon class="size-4 shrink-0 text-pine dark:text-emerald-400" />
-              <p class="min-w-0 flex-1 truncate text-sm line-through">
-                <span class="font-medium">{{ entry.from?.name ?? 'Membre inconnu' }}</span>
-                <span class="text-muted-foreground"> a remboursé </span>
-                <span class="font-semibold tabular-nums">{{ formatEuros(entry.amountCents) }}</span>
-                <span class="text-muted-foreground"> à </span>
-                <span class="font-medium">{{ entry.to?.name ?? 'Membre inconnu' }}</span>
+              <p class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1 text-sm line-through">
+                <span class="min-w-0 truncate font-medium">{{ entry.from?.name ?? 'Membre inconnu' }}</span>
+                <span class="shrink-0 text-muted-foreground">a remboursé</span>
+                <span class="shrink-0 whitespace-nowrap font-semibold tabular-nums">{{ formatEuros(entry.amountCents) }}</span>
+                <span class="shrink-0 text-muted-foreground">à</span>
+                <span class="min-w-0 truncate font-medium">{{ entry.to?.name ?? 'Membre inconnu' }}</span>
               </p>
               <span class="hidden text-xs text-muted-foreground sm:inline">
                 {{ formatShortDate(entry.createdAt) }}
