@@ -49,6 +49,11 @@ relevant sections before any implementation. Any deviation must be recorded in
   admin manages the Family. Always keep at least one active admin.
 - **No committed secrets**: environment variables only. The development realm
   credentials are explicitly non-production.
+- **No `Co-authored-by` trailers**: never add a `Co-authored-by` line to a
+  commit message, especially not `opencode
+  <opencode@users.noreply.github.com>`. GitHub links that address to an
+  unrelated account and displays it as a co-author. Commits carry only the
+  user's configured Git identity.
 - **Language boundary**: UI copy (including API error messages rendered by
   the front end) is French; documentation, code, comments and tooling are
   English. Do not translate user-facing messages.
