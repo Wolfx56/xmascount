@@ -81,6 +81,15 @@ export function sumShares(shares: Share[]): number {
   return shares.reduce((total, share) => total + share.shareCents, 0)
 }
 
+/**
+ * Returns the largest amount that can still be paid from a debtor to a creditor.
+ * Mirrors CanReimburse in internal/domain/recap.go.
+ */
+export function maxReimbursableCents(fromBalanceCents: number, toBalanceCents: number): number {
+  if (fromBalanceCents >= 0 || toBalanceCents <= 0) return 0
+  return Math.min(-fromBalanceCents, toBalanceCents)
+}
+
 export function sameShares(left: Share[], right: Share[]): boolean {
   if (left.length !== right.length) return false
   const sortedLeft = [...left].sort((a, b) => a.memberId - b.memberId)

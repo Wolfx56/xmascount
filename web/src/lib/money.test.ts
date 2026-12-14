@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   formatCentsForInput,
+  maxReimbursableCents,
   parseEuroToCents,
   sameShares,
   splitEqually,
@@ -87,5 +88,18 @@ describe('sumShares and sameShares', () => {
   it('compares shares regardless of order', () => {
     expect(sameShares(shares, [...shares].reverse())).toBe(true)
     expect(sameShares(shares, [{ memberId: 1, shareCents: 2499 }])).toBe(false)
+  })
+})
+
+describe('maxReimbursableCents', () => {
+  it('caps the payment by both the debt and the credit', () => {
+    expect(maxReimbursableCents(-500, 700)).toBe(500)
+    expect(maxReimbursableCents(-700, 500)).toBe(500)
+  })
+
+  it('rejects invalid directions', () => {
+    expect(maxReimbursableCents(100, 700)).toBe(0)
+    expect(maxReimbursableCents(-500, -700)).toBe(0)
+    expect(maxReimbursableCents(-500, 0)).toBe(0)
   })
 })

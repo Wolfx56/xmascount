@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -43,6 +44,7 @@ func TestReimbursementsFlow(t *testing.T) {
 
 	rec = performJSON(t, r, http.MethodPost, "/api/v1/reimbursements", map[string]any{
 		"fromMemberId": bobID, "toMemberId": 1, "amountCents": 500,
+		"paidOn": "2026-12-14", "note": "Virement Lydia",
 	})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create reimbursement: %d %s", rec.Code, rec.Body.String())
@@ -65,6 +67,8 @@ func TestReimbursementsFlow(t *testing.T) {
 			From        int64  `json:"fromMemberId"`
 			To          int64  `json:"toMemberId"`
 			AmountCents int64  `json:"amountCents"`
+			PaidOn      string `json:"paidOn"`
+			Note        string `json:"note"`
 			CreatedAt   string `json:"createdAt"`
 		} `json:"reimbursements"`
 	}
@@ -81,7 +85,8 @@ func TestReimbursementsFlow(t *testing.T) {
 	}
 	if len(after.Reimbursements) != 1 || after.Reimbursements[0].ID != reimbursementID ||
 		after.Reimbursements[0].From != bobID || after.Reimbursements[0].To != 1 ||
-		after.Reimbursements[0].AmountCents != 500 || after.Reimbursements[0].CreatedAt == "" {
+		after.Reimbursements[0].AmountCents != 500 || after.Reimbursements[0].CreatedAt == "" ||
+		after.Reimbursements[0].PaidOn != "2026-12-14" || after.Reimbursements[0].Note != "Virement Lydia" {
 		t.Fatalf("reimbursements = %+v", after.Reimbursements)
 	}
 
@@ -146,11 +151,76 @@ func TestReimbursementValidation(t *testing.T) {
 			body:   map[string]any{"fromMemberId": 1, "toMemberId": bobID, "amountCents": 100},
 			status: http.StatusConflict,
 		},
+		{
+			name: "invalid date",
+			body: map[string]any{
+				"fromMemberId": bobID, "toMemberId": 1, "amountCents": 100,
+				"paidOn": "14/12/2026",
+			},
+			status: http.StatusBadRequest,
+		},
+		{
+			name: "note too long",
+			body: map[string]any{
+				"fromMemberId": bobID, "toMemberId": 1, "amountCents": 100,
+				"note": strings.Repeat("a", 501),
+			},
+			status: http.StatusBadRequest,
+		},
 	}
 	for _, tc := range cases {
 		rec := performJSON(t, r, http.MethodPost, "/api/v1/reimbursements", tc.body)
 		if rec.Code != tc.status {
 			t.Fatalf("%s: status = %d %s, want %d", tc.name, rec.Code, rec.Body.String(), tc.status)
 		}
+	}
+}
+
+func TestReimbursementPartialPayments(t *testing.T) {
+	r, _ := newTestRouter(t)
+	bobID := createBob(t, r)
+	createDebtForBob(t, r, bobID)
+
+	rec := performJSON(t, r, http.MethodPost, "/api/v1/reimbursements", map[string]any{
+		"fromMemberId": bobID, "toMemberId": 1, "amountCents": 200,
+		"paidOn": "2026-12-14", "note": "Premier virement",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("partial reimbursement: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = performJSON(t, r, http.MethodGet, "/api/v1/recap", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("recap: %d %s", rec.Code, rec.Body.String())
+	}
+	var after struct {
+		Settlements []struct {
+			From int64 `json:"fromMemberId"`
+			To   int64 `json:"toMemberId"`
+			Amt  int64 `json:"amountCents"`
+		} `json:"settlements"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &after); err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Settlements) != 1 || after.Settlements[0].From != bobID ||
+		after.Settlements[0].To != 1 || after.Settlements[0].Amt != 300 {
+		t.Fatalf("settlements after partial payment = %+v", after.Settlements)
+	}
+
+	// The remaining 300 cents can be recorded as a second payment.
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/reimbursements", map[string]any{
+		"fromMemberId": bobID, "toMemberId": 1, "amountCents": 300,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("second partial reimbursement: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = performJSON(t, r, http.MethodGet, "/api/v1/recap", nil)
+	if err := json.Unmarshal(rec.Body.Bytes(), &after); err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Settlements) != 0 {
+		t.Fatalf("settlements after full payment = %+v", after.Settlements)
 	}
 }

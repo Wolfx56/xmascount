@@ -161,14 +161,17 @@ type Balance struct {
 	BalanceCents            int64 `json:"balanceCents"`
 }
 
-// Reimbursement is a payment actually made from one member to another, recorded
-// when a proposed settlement is marked as done. It reduces the sender's debt
-// and the receiver's credit without changing expenses or totals.
+// Reimbursement is a payment actually made from one member to another, either
+// recorded when a proposed settlement is marked as done or entered manually. It
+// reduces the sender's debt and the receiver's credit without changing expenses
+// or totals.
 type Reimbursement struct {
 	ID                int64     `json:"id"`
 	FromMemberID      int64     `json:"fromMemberId"`
 	ToMemberID        int64     `json:"toMemberId"`
 	AmountCents       int64     `json:"amountCents"`
+	PaidOn            string    `json:"paidOn"`
+	Note              string    `json:"note"`
 	CreatedByMemberID int64     `json:"createdByMemberId"`
 	CreatedAt         time.Time `json:"createdAt"`
 }

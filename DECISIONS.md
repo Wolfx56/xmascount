@@ -318,3 +318,39 @@ optimistic locking on a single-instance SQLite app.
 `paid − owed`. Cancelling a reimbursement restores the previous state. When
 multi-year support arrives, the table will need a `season_id` like expenses;
 for now reimbursements belong to the single current Christmas.
+
+## D25 — Payments can be recorded manually, partially and with a date
+
+**Context**: D24 only let a member mark a *proposed* settlement as done, at its
+exact amount. In practice the family pays a different amount, or pays a
+creditor that the greedy proposal did not put first, and wants to record what
+really happened. The feedback that triggered this decision: a member paid one
+creditor but still owed another, and the app could not express that.
+
+**Decision**: keep `POST /api/v1/reimbursements` as the single write endpoint,
+and add two optional fields:
+
+- `paidOn` (`AAAA-MM-JJ`, default today) so past payments keep their real date;
+- `note` (max 500 characters) for the transfer method or any useful detail.
+
+Migration `0008_reimbursement_details.sql` adds `paid_on` and `note` to
+`reimbursements` and backfills `paid_on` from the date of `created_at`.
+`ListReimbursements` orders by `paid_on`, then `id`. The front end adds an
+"Enregistrer un paiement" dialog and an "Autre montant" action on each proposed
+step; both send the same payload.
+
+**Why keep the guard**: `CanReimburse` still requires the payer to owe the
+amount and the receiver to be credited with it. A manual payment is a payment
+of an existing debt, not a new loan: allowing arbitrary directions would turn
+balances into a full ledger and make the summary impossible to explain. Paying
+a member who is not a creditor is therefore out of scope.
+
+**Why no two-sided confirmation**: a recorded payment is a fact, shared by the
+family. A debtor/creditor confirmation workflow would add states and
+notifications for a six-person app; a wrong entry is cancelled with the existing
+`DELETE`, which restores the previous balances.
+
+**Consequence**: the history is chronological by real payment date, not by
+entry order. The `created_at` timestamp remains the audit trail. Future dates
+are accepted for now to avoid timezone rejections around midnight; the UI
+defaults to today.

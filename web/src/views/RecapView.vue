@@ -7,6 +7,8 @@ import {
   EyeOffIcon,
   GiftIcon,
   LoaderCircleIcon,
+  PencilIcon,
+  PlusIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
   ScaleIcon,
@@ -17,6 +19,7 @@ import {
 import { toast } from 'vue-sonner'
 
 import PageHeader from '@/components/common/PageHeader.vue'
+import PaymentDialog from '@/components/recap/PaymentDialog.vue'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -31,7 +34,14 @@ import {
 } from '@/components/ui/table'
 import { ApiError, api } from '@/lib/api'
 import { formatEuros, formatShortDate, initials, textColorFor } from '@/lib/format'
-import type { Expense, Member, RecapBalance, RecapResponse, RecapSettlement } from '@/lib/types'
+import type {
+  Expense,
+  Member,
+  RecapBalance,
+  RecapResponse,
+  RecapSettlement,
+  Reimbursement,
+} from '@/lib/types'
 
 const year = new Date().getFullYear()
 const recap = ref<RecapResponse | null>(null)
@@ -39,6 +49,8 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 const busySettlement = ref<string | null>(null)
 const undoingID = ref<number | null>(null)
+const paymentOpen = ref(false)
+const paymentPreset = ref<{ fromMemberId?: number; toMemberId?: number; amountCents?: number } | null>(null)
 
 const categoryLabel: Record<string, string> = {
   deco: 'Décoration',
@@ -81,6 +93,11 @@ const totals = computed(() => recap.value?.totals)
 const activeCount = computed(() => (recap.value?.members ?? []).filter((member) => member.active).length)
 const creditorCount = computed(() => balances.value.filter((balance) => balance.balanceCents > 0).length)
 const debtorCount = computed(() => balances.value.filter((balance) => balance.balanceCents < 0).length)
+const canRecordPayment = computed(
+  () =>
+    balances.value.some((balance) => balance.balanceCents < 0) &&
+    balances.value.some((balance) => balance.balanceCents > 0),
+)
 
 onMounted(() => loadRecap())
 
@@ -120,6 +137,26 @@ async function markSettled(settlement: RecapSettlement) {
   } finally {
     busySettlement.value = null
   }
+}
+
+function openPayment(settlement?: RecapSettlement) {
+  paymentPreset.value = settlement
+    ? {
+        fromMemberId: settlement.fromMemberId,
+        toMemberId: settlement.toMemberId,
+        amountCents: settlement.amountCents,
+      }
+    : null
+  paymentOpen.value = true
+}
+
+function onPaymentSaved(_reimbursement: Reimbursement) {
+  toast.success('Paiement enregistré.')
+  void loadRecap(false)
+}
+
+function onPaymentStale() {
+  void loadRecap(false)
 }
 
 async function undoReimbursement(entry: { id: number }) {
@@ -316,16 +353,23 @@ function notifyError(err: unknown) {
       </section>
 
       <section class="christmas-card p-4 sm:p-5">
-        <div class="mb-3 flex items-center justify-between gap-2">
-          <h2 class="font-heading text-xl font-semibold">Remboursements suggérés</h2>
-          <Badge v-if="settlements.length > 0" variant="outline">
-            {{ settlements.length }} restant{{ settlements.length > 1 ? 's' : '' }}
-          </Badge>
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-heading text-xl font-semibold">Remboursements</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <Badge v-if="settlements.length > 0" variant="outline">
+              {{ settlements.length }} restant{{ settlements.length > 1 ? 's' : '' }}
+            </Badge>
+            <Button v-if="canRecordPayment" size="sm" variant="outline" @click="openPayment()">
+              <PlusIcon class="size-4" />
+              Enregistrer un paiement
+            </Button>
+          </div>
         </div>
         <p class="mb-3 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           Étapes gloutonnes : le débiteur au solde le plus négatif rembourse le créancier au solde
           le plus positif. Cochez une étape quand le remboursement a eu lieu : elle est déduite des
-          soldes et les étapes suivantes sont recalculées.
+          soldes et les étapes suivantes sont recalculées. Vous pouvez aussi enregistrer un montant
+          partiel ou un virement qui ne suit pas l’étape proposée.
         </p>
         <div v-if="settlements.length === 0" class="flex flex-col items-center gap-2 py-8 text-center">
           <div class="grid size-12 place-items-center rounded-full bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
@@ -374,21 +418,33 @@ function notifyError(err: unknown) {
                 {{ initials(settlement.to?.name ?? '?') }}
               </AvatarFallback>
             </Avatar>
-            <Button
-              size="sm"
-              variant="outline"
-              class="ml-auto sm:ml-0"
-              :disabled="busySettlement !== null"
-              :aria-label="`Marquer le remboursement de ${settlement.from?.name ?? 'ce membre'} à ${settlement.to?.name ?? 'ce membre'} comme effectué`"
-              @click="markSettled(settlement)"
-            >
-              <LoaderCircleIcon
-                v-if="busySettlement === settlementKey(settlement)"
-                class="size-4 animate-spin"
-              />
-              <CheckIcon v-else class="size-4" />
-              <span class="hidden sm:inline">Remboursé</span>
-            </Button>
+            <div class="ml-auto flex items-center gap-1 sm:ml-0">
+              <Button
+                size="sm"
+                variant="ghost"
+                :disabled="busySettlement !== null"
+                :aria-label="`Enregistrer un autre montant pour le remboursement de ${settlement.from?.name ?? 'ce membre'} à ${settlement.to?.name ?? 'ce membre'}`"
+                title="Enregistrer un autre montant"
+                @click="openPayment(settlement)"
+              >
+                <PencilIcon class="size-4" />
+                <span class="hidden md:inline">Autre montant</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                :disabled="busySettlement !== null"
+                :aria-label="`Marquer le remboursement de ${settlement.from?.name ?? 'ce membre'} à ${settlement.to?.name ?? 'ce membre'} comme effectué`"
+                @click="markSettled(settlement)"
+              >
+                <LoaderCircleIcon
+                  v-if="busySettlement === settlementKey(settlement)"
+                  class="size-4 animate-spin"
+                />
+                <CheckIcon v-else class="size-4" />
+                <span class="hidden sm:inline">Remboursé</span>
+              </Button>
+            </div>
           </li>
         </ol>
 
@@ -401,19 +457,25 @@ function notifyError(err: unknown) {
             <li
               v-for="entry in reimbursements"
               :key="entry.id"
-              class="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/40 p-2.5 opacity-60"
+              class="flex items-start gap-2 rounded-xl border border-border/60 bg-muted/40 p-2.5 opacity-60"
             >
-              <CheckCircle2Icon class="size-4 shrink-0 text-pine dark:text-emerald-400" />
-              <p class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1 text-sm line-through">
-                <span class="min-w-0 truncate font-medium">{{ entry.from?.name ?? 'Membre inconnu' }}</span>
-                <span class="shrink-0 text-muted-foreground">a remboursé</span>
-                <span class="shrink-0 whitespace-nowrap font-semibold tabular-nums">{{ formatEuros(entry.amountCents) }}</span>
-                <span class="shrink-0 text-muted-foreground">à</span>
-                <span class="min-w-0 truncate font-medium">{{ entry.to?.name ?? 'Membre inconnu' }}</span>
-              </p>
-              <span class="hidden text-xs text-muted-foreground sm:inline">
-                {{ formatShortDate(entry.createdAt) }}
-              </span>
+              <CheckCircle2Icon class="mt-0.5 size-4 shrink-0 text-pine dark:text-emerald-400" />
+              <div class="min-w-0 flex-1">
+                <p class="flex flex-wrap items-baseline gap-x-1 text-sm line-through">
+                  <span class="min-w-0 truncate font-medium">{{ entry.from?.name ?? 'Membre inconnu' }}</span>
+                  <span class="shrink-0 text-muted-foreground">a remboursé</span>
+                  <span class="shrink-0 whitespace-nowrap font-semibold tabular-nums">{{ formatEuros(entry.amountCents) }}</span>
+                  <span class="shrink-0 text-muted-foreground">à</span>
+                  <span class="min-w-0 truncate font-medium">{{ entry.to?.name ?? 'Membre inconnu' }}</span>
+                </p>
+                <p
+                  v-if="entry.paidOn || entry.note"
+                  class="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground"
+                >
+                  <span>{{ formatShortDate(entry.paidOn) }}</span>
+                  <span v-if="entry.note" class="min-w-0 truncate" :title="entry.note">· {{ entry.note }}</span>
+                </p>
+              </div>
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -524,4 +586,12 @@ function notifyError(err: unknown) {
       </div>
     </section>
   </template>
+
+  <PaymentDialog
+    v-model:open="paymentOpen"
+    :balances="balances"
+    :preset="paymentPreset"
+    @saved="onPaymentSaved"
+    @stale="onPaymentStale"
+  />
 </template>

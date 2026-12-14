@@ -211,6 +211,7 @@ func TestCanReimburse(t *testing.T) {
 		want   bool
 	}{
 		{"partial debt", 2, 1, 300, true},
+		{"debtor pays another creditor", 3, 1, 100, true},
 		{"exact debt", 2, 1, 500, true},
 		{"more than debt", 2, 1, 501, false},
 		{"more than credit", 3, 1, 201, false},

@@ -139,6 +139,8 @@ export interface Reimbursement {
   fromMemberId: number
   toMemberId: number
   amountCents: number
+  paidOn: string
+  note: string
   createdByMemberId: number
   createdAt: string
 }

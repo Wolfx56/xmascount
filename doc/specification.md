@@ -122,6 +122,12 @@ everything has been reimbursed. A recorded reimbursement can be cancelled,
 which restores the previous balances. Adding or deleting an expense afterwards
 automatically recomputes the remaining steps while keeping past reimbursements.
 
+A payment can also be recorded **manually**, with another creditor, a partial
+amount, the real payment date and an optional note. This covers the common case
+where a member pays someone who is not the counterpart of the proposed step, or
+pays only part of what they owe. The same consistency rule applies: the payer
+must still owe the amount and the beneficiary must still be credited with it.
+
 The summary makes the individual calculation explicit (`paid − assigned share +
 reimbursements sent − reimbursements received = remaining balance`) and presents
 remaining transfers in greedy step order. Each step matches the debtor with the
@@ -239,7 +245,11 @@ migration of existing data to an initial season.
   to Bob", with a concise explanation of the step. The first step is highlighted.
 - Each step can be marked "Remboursé": the payment is recorded, deducted from
   the balances and the remaining steps are recalculated. Completed
-  reimbursements appear greyed out below, with their date and an undo action.
+  reimbursements appear greyed out below, with their date, note and an undo
+  action.
+- A payment can also be entered manually (payer, beneficiary, amount, date and
+  optional note), for example when the money went to another creditor than the
+  proposed one. A partial amount leaves the remainder in the proposals.
 - Detailed table of all visible expenses.
 - If gifts are hidden from the reader, the detail omits them and a note
   explains that balances, totals and settlements remain global.
@@ -252,8 +262,11 @@ migration of existing data to an initial season.
 - The sum of displayed balances equals zero, including after reimbursements.
 - Marking a settlement deducts it from both members' balances and removes it
   from the proposals.
+- A manual or partial payment recalculates balances and remaining steps; the
+  rest of the debt stays in the proposals.
 - A reimbursement cannot exceed the sender's remaining debt or the receiver's
   remaining credit (`409`); this rejects duplicated or stale suggestions.
+- The payment date and note are kept and displayed in the history.
 - Cancelling a reimbursement restores the previous balances and proposals.
 - Amounts are formatted in French euros.
 - An archived member with a non-zero balance remains visible.
@@ -426,7 +439,7 @@ Prefix `/api/v1`. JSON only. Authentication through an HttpOnly session.
 | PATCH | `/api/v1/expenses/:id` | session | replaces the expense and its shares |
 | DELETE | `/api/v1/expenses/:id` | session | deletes an expense |
 | GET | `/api/v1/recap` | session | members, balances, settlements, reimbursements, visible detail, totals and `hasHiddenGifts` |
-| POST | `/api/v1/reimbursements` | session | records a completed reimbursement (`fromMemberId`, `toMemberId`, `amountCents`) |
+| POST | `/api/v1/reimbursements` | session | records a completed reimbursement (`fromMemberId`, `toMemberId`, `amountCents`, optional `paidOn` and `note`) |
 | DELETE | `/api/v1/reimbursements/:id` | session | cancels a recorded reimbursement |
 | GET | `/api/v1/meal-days` | session | full meal tree |
 | POST | `/api/v1/meal-days` | session | creates a day |
@@ -466,12 +479,13 @@ Contract notes:
   `expenses` detail for the reader. `hasHiddenGifts` signals that at least one
   gift is hidden. Each balance carries `reimbursedSentCents` and
   `reimbursedReceivedCents`; `reimbursements` lists recorded payments in
-  chronological order.
+  chronological order of `paidOn`, then insertion order.
 - `POST /reimbursements` only accepts a transfer consistent with the current
   remaining balances: the sender must still owe at least the amount and the
   receiver must still be credited with at least the amount (`409` otherwise).
-  This rejects duplicated or stale suggestions. Deleting an unknown
-  reimbursement returns `404`.
+  This rejects duplicated or stale suggestions. `paidOn` is an optional
+  `AAAA-MM-JJ` date defaulting to today; `note` is optional and limited to 500
+  characters. Deleting an unknown reimbursement returns `404`.
 - `PATCH /meals/:id` replaces the label and time.
 - `PATCH /meal-items/:id` replaces the title, assigned member, note and `done`
   state; this is also what the front end sends to tick a dish.

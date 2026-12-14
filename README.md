@@ -24,7 +24,8 @@ interface.
   from every recipient, convertible into a gift.
 - **Extra expenses** — decoration, transport, drinks, wrapping…
 - **Summary** — per-member balances and suggested reimbursements, with
-  recorded payments, remaining balances and an undo action.
+  recorded payments (manual, partial, dated and annotated), remaining balances
+  and an undo action.
 - **Meals** — sections by day, meals, dishes and assigned member.
 - **Family** — members, roles, Keycloak linking, archiving.
 

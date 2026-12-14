@@ -4,6 +4,9 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -12,10 +15,14 @@ import (
 	"github.com/Wolfx56/xmascount/internal/store"
 )
 
+const maxReimbursementNoteLength = 500
+
 type reimbursementRequest struct {
-	FromMemberID int64 `json:"fromMemberId"`
-	ToMemberID   int64 `json:"toMemberId"`
-	AmountCents  int64 `json:"amountCents"`
+	FromMemberID int64  `json:"fromMemberId"`
+	ToMemberID   int64  `json:"toMemberId"`
+	AmountCents  int64  `json:"amountCents"`
+	PaidOn       string `json:"paidOn"`
+	Note         string `json:"note"`
 }
 
 func createReimbursement(st *store.Store, logger *slog.Logger) gin.HandlerFunc {
@@ -31,6 +38,18 @@ func createReimbursement(st *store.Store, logger *slog.Logger) gin.HandlerFunc {
 		}
 		if req.FromMemberID <= 0 || req.ToMemberID <= 0 || req.FromMemberID == req.ToMemberID {
 			fail(c, http.StatusBadRequest, "invalid_members", "Sélectionnez deux membres différents.")
+			return
+		}
+		paidOn := strings.TrimSpace(req.PaidOn)
+		if paidOn == "" {
+			paidOn = time.Now().Format("2006-01-02")
+		} else if _, err := time.Parse("2006-01-02", paidOn); err != nil {
+			fail(c, http.StatusBadRequest, "invalid_date", "Date invalide (format AAAA-MM-JJ attendu).")
+			return
+		}
+		note := strings.TrimSpace(req.Note)
+		if utf8.RuneCountInString(note) > maxReimbursementNoteLength {
+			fail(c, http.StatusBadRequest, "invalid_note", "La note ne peut pas dépasser 500 caractères.")
 			return
 		}
 
@@ -74,6 +93,8 @@ func createReimbursement(st *store.Store, logger *slog.Logger) gin.HandlerFunc {
 			FromMemberID:      req.FromMemberID,
 			ToMemberID:        req.ToMemberID,
 			AmountCents:       req.AmountCents,
+			PaidOn:            paidOn,
+			Note:              note,
 			CreatedByMemberID: auth.UserFrom(c).MemberID,
 		})
 		if err != nil {
