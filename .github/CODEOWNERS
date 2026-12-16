@@ -1,0 +1,12 @@
+# Default owner for the repository.
+* @Wolfx56
+
+# Security-sensitive paths always require the maintainer's review.
+/.github/ @Wolfx56
+/.github/workflows/ @Wolfx56
+/Dockerfile @Wolfx56
+/compose.yaml @Wolfx56
+/deploy/ @Wolfx56
+/internal/auth/ @Wolfx56
+/internal/httpapi/ @Wolfx56
+/SECURITY.md @Wolfx56

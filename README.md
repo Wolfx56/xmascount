@@ -126,6 +126,7 @@ All variables are described in [`.env.example`](.env.example) and in the
 | `XMAS_OIDC_CLIENT_SECRET` | — | client secret |
 | `XMAS_OIDC_ADMIN_ROLE` | `xmascount-admin` | admin realm role |
 | `XMAS_SESSION_TTL` | `12h` | session lifetime |
+| `XMAS_TRUSTED_PROXIES` | — | reverse-proxy IPs/CIDRs allowed to set `X-Forwarded-For` |
 
 ## Commands
 
@@ -185,11 +186,20 @@ To back it up: stop the application then copy the file, or use
 
 - Server-side HttpOnly sessions, no token in the browser.
 - PKCE S256 with Keycloak, confidential client.
-- `Origin` check on writes.
-- No secret in the repository; `.env` is ignored.
+- `Origin` check on writes; rate limiting on the `/auth/*` endpoints.
+- Security headers: CSP, `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`, and HSTS when `XMAS_BASE_URL`
+  is HTTPS.
+- `X-Forwarded-For` is trusted only from `XMAS_TRUSTED_PROXIES`; empty by
+  default.
+- No secret in the repository; `.env` is ignored. The development Keycloak
+  secret is rejected when `XMAS_BASE_URL` is not a loopback URL.
 - `XMAS_AUTH_MODE=none` is strictly a development mode.
 - Development Keycloak credentials (`alice`/`bob`, client secret)
   must never be reused in production.
+- GitHub security automation: Dependabot, CodeQL, secret scanning with push
+  protection, dependency review, Scorecard, pinned actions and build
+  provenance attestations on releases.
 - Disclosure policy: [`SECURITY.md`](SECURITY.md).
 
 ## Contributing

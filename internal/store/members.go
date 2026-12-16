@@ -149,7 +149,7 @@ func (s *Store) UpdateMember(ctx context.Context, id int64, upd MemberUpdate) (d
 	}
 
 	args = append(args, id)
-	res, err := s.db.ExecContext(ctx, `UPDATE members SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...)
+	res, err := s.db.ExecContext(ctx, `UPDATE members SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...) // #nosec G202 -- only fixed column assignments are joined; values are placeholders.
 	if err != nil {
 		if isUniqueError(err) {
 			return domain.Member{}, ErrEmailExists

@@ -493,7 +493,7 @@ func (s *Store) moveMealEntity(ctx context.Context, table, parentColumn string, 
 		args = append(args, parentID)
 	}
 	rows, err := tx.QueryContext(ctx,
-		"SELECT id FROM "+table+" WHERE "+where+" ORDER BY position, id", args...)
+		"SELECT id FROM "+table+" WHERE "+where+" ORDER BY position, id", args...) // #nosec G202 -- table and column come from internal constants only.
 	if err != nil {
 		return err
 	}
@@ -532,10 +532,10 @@ func (s *Store) moveMealEntity(ctx context.Context, table, parentColumn string, 
 		return nil
 	}
 
-	if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET position = ? WHERE id = ?", target, ids[current]); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET position = ? WHERE id = ?", target, ids[current]); err != nil { // #nosec G202 -- table comes from internal constants only.
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET position = ? WHERE id = ?", current, ids[target]); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET position = ? WHERE id = ?", current, ids[target]); err != nil { // #nosec G202 -- table comes from internal constants only.
 		return err
 	}
 	return tx.Commit()

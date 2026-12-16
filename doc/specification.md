@@ -647,8 +647,21 @@ Codes used: `invalid_json`, `invalid_name`, `invalid_email`,
   member. The first member is admin.
 - **Development**: `XMAS_AUTH_MODE=none` creates an admin "Dev" member and
   bypasses Keycloak. **Forbidden in production.**
-- **Headers**: `X-Content-Type-Options`, `X-Frame-Options: DENY`,
-  `Referrer-Policy: same-origin`.
+- **Headers**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: same-origin`, a `Content-Security-Policy` allowing only
+  same-origin scripts, styles (inline styles permitted), fonts and
+  connections, `Permissions-Policy` disabling camera, microphone, geolocation,
+  payment and USB, and `Strict-Transport-Security` when `XMAS_BASE_URL` is
+  HTTPS.
+- **Rate limiting**: `/auth/*` endpoints are limited per client IP (token
+  bucket, 30-request burst, 1 request/second sustained) and answer `429
+  rate_limited`.
+- **Reverse proxy**: `X-Forwarded-For` is honored only from the IPs or CIDRs
+  listed in `XMAS_TRUSTED_PROXIES` (empty by default, no proxy trusted), so
+  client IPs used for logs and rate limiting cannot be spoofed by direct
+  clients.
+- **Development secret guard**: the public development Keycloak secret is
+  rejected when `XMAS_BASE_URL` is not a loopback URL.
 - **Secrets**: environment variables only. `.env` is ignored by Git. The
   development realm values are explicitly non-production.
 
@@ -749,6 +762,7 @@ Docker build receives the version as a `VERSION` build argument (default
 | `XMAS_OIDC_CLIENT_SECRET` | — | client secret |
 | `XMAS_OIDC_ADMIN_ROLE` | `xmascount-admin` | admin realm role |
 | `XMAS_SESSION_TTL` | `12h` | session lifetime |
+| `XMAS_TRUSTED_PROXIES` | — | comma-separated reverse-proxy IPs/CIDRs allowed to set `X-Forwarded-For` |
 
 ### Make commands
 

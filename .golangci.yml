@@ -1,6 +1,9 @@
 version: "2"
 
 linters:
+  enable:
+    - gosec
+    - govet
   exclusions:
     rules:
       # The API returns French user-facing messages, which start with a

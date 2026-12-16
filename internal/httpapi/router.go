@@ -20,7 +20,14 @@ import (
 // New builds the HTTP router.
 func New(st *store.Store, a *auth.Auth, logger *slog.Logger) *gin.Engine {
 	r := gin.New()
-	r.Use(gin.Recovery(), requestLogger(logger), securityHeaders(), a.CSRF())
+	// Only trust X-Forwarded-For from explicitly configured reverse proxies;
+	// the zero value trusts none.
+	if err := r.SetTrustedProxies(a.Config().TrustedProxies); err != nil {
+		// Config validation already parsed the entries, so this is defensive.
+		logger.Error("invalid trusted proxies, ignoring X-Forwarded-For", "error", err.Error())
+		_ = r.SetTrustedProxies(nil)
+	}
+	r.Use(gin.Recovery(), requestLogger(logger), securityHeaders(a.Config().BaseURL), authRateLimit(), a.CSRF())
 
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -125,11 +132,28 @@ func requestLogger(logger *slog.Logger) gin.HandlerFunc {
 	}
 }
 
-func securityHeaders() gin.HandlerFunc {
+const contentSecurityPolicy = "default-src 'self'; " +
+	"script-src 'self'; " +
+	"style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data:; " +
+	"font-src 'self'; " +
+	"connect-src 'self'; " +
+	"object-src 'none'; " +
+	"base-uri 'self'; " +
+	"frame-ancestors 'none'; " +
+	"form-action 'self'"
+
+func securityHeaders(baseURL string) gin.HandlerFunc {
+	https := strings.HasPrefix(baseURL, "https://")
 	return func(c *gin.Context) {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "DENY")
 		c.Header("Referrer-Policy", "same-origin")
+		c.Header("Content-Security-Policy", contentSecurityPolicy)
+		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		if https {
+			c.Header("Strict-Transport-Security", "max-age=31536000")
+		}
 		c.Next()
 	}
 }

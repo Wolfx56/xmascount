@@ -101,6 +101,10 @@ func New(opts Options) *Auth {
 // Enabled reports whether authentication is required.
 func (a *Auth) Enabled() bool { return a.opts.Config.AuthMode == config.AuthOIDC }
 
+// Config returns a copy of the runtime configuration (safe to read without
+// exposing mutable auth state).
+func (a *Auth) Config() config.Config { return a.opts.Config }
+
 // Routes registers the browser login endpoints.
 func (a *Auth) Routes(r gin.IRouter) {
 	g := r.Group("/auth")
@@ -354,7 +358,7 @@ func (a *Auth) logout(c *gin.Context) {
 
 func (a *Auth) setCookie(c *gin.Context, name, value string, maxAge int, path string) {
 	secure := strings.HasPrefix(a.opts.Config.BaseURL, "https://")
-	http.SetCookie(c.Writer, &http.Cookie{
+	http.SetCookie(c.Writer, &http.Cookie{ // #nosec G124 -- Secure is derived from the HTTPS base URL; HttpOnly and SameSite are set explicitly.
 		Name: name, Value: value, Path: path, MaxAge: maxAge,
 		HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode,
 	})
