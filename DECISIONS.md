@@ -354,3 +354,34 @@ notifications for a six-person app; a wrong entry is cancelled with the existing
 entry order. The `created_at` timestamp remains the audit trail. Future dates
 are accepted for now to avoid timezone rejections around midnight; the UI
 defaults to today.
+
+## D26 — Priced meal items feed the recap without joining `expenses`
+
+**Context**: a dish in the meal planning can be bought by the member who is
+assigned to it. The family wants those purchases in the global accounts and a
+dedicated card on the recap page, while keeping gifts and extra expenses as
+they are.
+
+**Decision**: add an optional `amount_cents` to `meal_items` (migration
+`0009_meal_item_prices.sql`) and a `meal_item_shares` table
+(`meal_item_id`, `member_id`, `share_cents`) mirroring `expense_shares`. The
+assigned member is the payer; participants and the equal/custom split reuse
+the existing domain rules, including the remainder distribution and the
+`Σ shares = amount_cents` invariant. Free dishes stay unassigned and have no
+shares.
+
+`ComputeRecap` receives synthetic `KindMeal` entries produced from priced
+dishes (`MealItemExpenses`), so balances, greedy settlements and the
+`CanReimburse` guard include meals without any database change to `expenses`.
+`GET /recap` exposes a `meals` list plus `mealsCents` / `mealCount` totals,
+and the front end renders a dedicated Meals card.
+
+**Why not a new `expenses.kind`**: SQLite cannot widen the `CHECK (kind IN
+('gift','extra'))` constraint without rebuilding `expenses` and its child
+foreign keys. Meal purchases are edited together with the dish and deleted by
+cascade; a dedicated share table keeps the transactional updates simple.
+
+**Consequence**: editing or removing a priced dish immediately recalculates
+balances and proposals, while recorded reimbursements stay unchanged like for
+ordinary expenses. Meals are outside the gift-budget visibility rules: no
+dish is hidden from a member.

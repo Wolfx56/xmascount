@@ -25,6 +25,7 @@ const props = withDefaults(
     emptyLabel?: string
     allowEmpty?: boolean
     disabled?: boolean
+    id?: string
   }>(),
   {
     placeholder: 'Rechercher un membre…',
@@ -65,6 +66,7 @@ function displayValue(value: unknown): string {
   >
     <ComboboxAnchor class="relative">
       <ComboboxInput
+        :id="id || undefined"
         :display-value="displayValue"
         :placeholder="placeholder"
         :disabled="disabled"

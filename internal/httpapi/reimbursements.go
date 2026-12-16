@@ -77,6 +77,12 @@ func createReimbursement(st *store.Store, logger *slog.Logger) gin.HandlerFunc {
 			writeStoreError(c, err, "loading reimbursement expenses", logger)
 			return
 		}
+		mealDays, err := st.ListMealDays(ctx)
+		if err != nil {
+			writeStoreError(c, err, "loading reimbursement meals", logger)
+			return
+		}
+		expenses = append(expenses, domain.MealItemExpenses(mealDays)...)
 		reimbursements, err := st.ListReimbursements(ctx)
 		if err != nil {
 			writeStoreError(c, err, "loading reimbursements", logger)

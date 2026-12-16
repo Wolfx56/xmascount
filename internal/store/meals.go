@@ -61,22 +61,23 @@ func (s *Store) ListMealDays(ctx context.Context) ([]domain.MealDay, error) {
 	}
 
 	itemRows, err := s.db.QueryContext(ctx, `
-		SELECT id, meal_id, title, member_id, COALESCE(note, ''), done, position
+		SELECT id, meal_id, title, member_id, COALESCE(note, ''), amount_cents, done, position
 		FROM meal_items ORDER BY meal_id, position, id`)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = itemRows.Close() }()
 	for itemRows.Next() {
 		var (
 			item   domain.MealItem
 			member sql.NullInt64
 			done   int
 		)
-		if err := itemRows.Scan(&item.ID, &item.MealID, &item.Title, &member, &item.Note, &done, &item.Position); err != nil {
+		if err := itemRows.Scan(&item.ID, &item.MealID, &item.Title, &member, &item.Note, &item.AmountCents, &done, &item.Position); err != nil {
+			_ = itemRows.Close()
 			return nil, err
 		}
 		item.Done = done == 1
+		item.Shares = make([]domain.Share, 0)
 		if member.Valid {
 			id := member.Int64
 			item.MemberID = &id
@@ -87,7 +88,50 @@ func (s *Store) ListMealDays(ctx context.Context) ([]domain.MealDay, error) {
 		}
 		days[location.day].Meals[location.meal].Items = append(days[location.day].Meals[location.meal].Items, item)
 	}
-	return days, itemRows.Err()
+	if err := itemRows.Err(); err != nil {
+		_ = itemRows.Close()
+		return nil, err
+	}
+	if err := itemRows.Close(); err != nil {
+		return nil, err
+	}
+
+	shareRows, err := s.db.QueryContext(ctx, `
+		SELECT meal_item_id, member_id, share_cents
+		FROM meal_item_shares ORDER BY meal_item_id, member_id`)
+	if err != nil {
+		return nil, err
+	}
+	sharesByItem := make(map[int64][]domain.Share)
+	for shareRows.Next() {
+		var (
+			itemID int64
+			share  domain.Share
+		)
+		if err := shareRows.Scan(&itemID, &share.MemberID, &share.ShareCents); err != nil {
+			_ = shareRows.Close()
+			return nil, err
+		}
+		sharesByItem[itemID] = append(sharesByItem[itemID], share)
+	}
+	if err := shareRows.Err(); err != nil {
+		_ = shareRows.Close()
+		return nil, err
+	}
+	if err := shareRows.Close(); err != nil {
+		return nil, err
+	}
+	for di := range days {
+		for mi := range days[di].Meals {
+			for ii := range days[di].Meals[mi].Items {
+				itemID := days[di].Meals[mi].Items[ii].ID
+				if shares, ok := sharesByItem[itemID]; ok {
+					days[di].Meals[mi].Items[ii].Shares = shares
+				}
+			}
+		}
+	}
+	return days, nil
 }
 
 func (s *Store) listMealDays(ctx context.Context) ([]domain.MealDay, error) {
@@ -143,7 +187,7 @@ func (s *Store) GetMeal(ctx context.Context, id int64) (domain.Meal, error) {
 	return meal, nil
 }
 
-// GetMealItem loads a single dish.
+// GetMealItem loads a single dish with its shares.
 func (s *Store) GetMealItem(ctx context.Context, id int64) (domain.MealItem, error) {
 	var (
 		item   domain.MealItem
@@ -151,9 +195,9 @@ func (s *Store) GetMealItem(ctx context.Context, id int64) (domain.MealItem, err
 		done   int
 	)
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, meal_id, title, member_id, COALESCE(note, ''), done, position
+		SELECT id, meal_id, title, member_id, COALESCE(note, ''), amount_cents, done, position
 		FROM meal_items WHERE id = ?`, id).
-		Scan(&item.ID, &item.MealID, &item.Title, &member, &item.Note, &done, &item.Position)
+		Scan(&item.ID, &item.MealID, &item.Title, &member, &item.Note, &item.AmountCents, &done, &item.Position)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.MealItem{}, ErrNotFound
 	}
@@ -165,7 +209,30 @@ func (s *Store) GetMealItem(ctx context.Context, id int64) (domain.MealItem, err
 		id := member.Int64
 		item.MemberID = &id
 	}
+	shares, err := s.listMealItemShares(ctx, item.ID)
+	if err != nil {
+		return domain.MealItem{}, err
+	}
+	item.Shares = shares
 	return item, nil
+}
+
+func (s *Store) listMealItemShares(ctx context.Context, itemID int64) ([]domain.Share, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT member_id, share_cents FROM meal_item_shares WHERE meal_item_id = ? ORDER BY member_id`, itemID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	shares := make([]domain.Share, 0)
+	for rows.Next() {
+		var share domain.Share
+		if err := rows.Scan(&share.MemberID, &share.ShareCents); err != nil {
+			return nil, err
+		}
+		shares = append(shares, share)
+	}
+	return shares, rows.Err()
 }
 
 // CreateMealDay appends a day at the end of the planning.
@@ -276,9 +343,15 @@ func (s *Store) DeleteMeal(ctx context.Context, id int64) error {
 	return nil
 }
 
-// CreateMealItem appends a dish to a meal.
-func (s *Store) CreateMealItem(ctx context.Context, mealID int64, title string, memberID *int64, note string) (domain.MealItem, error) {
+// CreateMealItem appends a dish to a meal with its optional purchase shares.
+func (s *Store) CreateMealItem(ctx context.Context, mealID int64, item domain.MealItem) (domain.MealItem, error) {
 	if _, err := s.GetMeal(ctx, mealID); err != nil {
+		return domain.MealItem{}, err
+	}
+	if item.Shares == nil {
+		item.Shares = make([]domain.Share, 0)
+	}
+	if err := domain.ValidateMealItem(item); err != nil {
 		return domain.MealItem{}, err
 	}
 	var position int
@@ -286,9 +359,16 @@ func (s *Store) CreateMealItem(ctx context.Context, mealID int64, title string, 
 		`SELECT COALESCE(MAX(position), -1) + 1 FROM meal_items WHERE meal_id = ?`, mealID).Scan(&position); err != nil {
 		return domain.MealItem{}, err
 	}
-	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO meal_items (meal_id, title, member_id, note, done, position) VALUES (?, ?, ?, ?, 0, ?)`,
-		mealID, title, nullInt64Ptr(memberID), nullIfEmpty(note), position)
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.MealItem{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO meal_items (meal_id, title, member_id, note, amount_cents, done, position) VALUES (?, ?, ?, ?, ?, 0, ?)`,
+		mealID, item.Title, nullInt64Ptr(item.MemberID), nullIfEmpty(item.Note), item.AmountCents, position)
 	if err != nil {
 		return domain.MealItem{}, fmt.Errorf("insert meal item: %w", err)
 	}
@@ -296,14 +376,33 @@ func (s *Store) CreateMealItem(ctx context.Context, mealID int64, title string, 
 	if err != nil {
 		return domain.MealItem{}, err
 	}
+	if err := insertMealItemShares(ctx, tx, id, item.Shares); err != nil {
+		return domain.MealItem{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.MealItem{}, err
+	}
 	return s.GetMealItem(ctx, id)
 }
 
-// UpdateMealItem replaces the editable fields of a dish.
+// UpdateMealItem replaces the editable fields, price and shares of a dish.
 func (s *Store) UpdateMealItem(ctx context.Context, id int64, item domain.MealItem) (domain.MealItem, error) {
-	res, err := s.db.ExecContext(ctx, `
-		UPDATE meal_items SET title = ?, member_id = ?, note = ?, done = ? WHERE id = ?`,
-		item.Title, nullInt64Ptr(item.MemberID), nullIfEmpty(item.Note), boolInt(item.Done), id)
+	if item.Shares == nil {
+		item.Shares = make([]domain.Share, 0)
+	}
+	if err := domain.ValidateMealItem(item); err != nil {
+		return domain.MealItem{}, err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.MealItem{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.ExecContext(ctx, `
+		UPDATE meal_items SET title = ?, member_id = ?, note = ?, amount_cents = ?, done = ? WHERE id = ?`,
+		item.Title, nullInt64Ptr(item.MemberID), nullIfEmpty(item.Note), item.AmountCents, boolInt(item.Done), id)
 	if err != nil {
 		return domain.MealItem{}, err
 	}
@@ -314,7 +413,27 @@ func (s *Store) UpdateMealItem(ctx context.Context, id int64, item domain.MealIt
 	if affected == 0 {
 		return domain.MealItem{}, ErrNotFound
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM meal_item_shares WHERE meal_item_id = ?`, id); err != nil {
+		return domain.MealItem{}, err
+	}
+	if err := insertMealItemShares(ctx, tx, id, item.Shares); err != nil {
+		return domain.MealItem{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.MealItem{}, err
+	}
 	return s.GetMealItem(ctx, id)
+}
+
+func insertMealItemShares(ctx context.Context, tx *sql.Tx, itemID int64, shares []domain.Share) error {
+	for _, share := range shares {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO meal_item_shares (meal_item_id, member_id, share_cents) VALUES (?, ?, ?)`,
+			itemID, share.MemberID, share.ShareCents); err != nil {
+			return fmt.Errorf("insert meal item share: %w", err)
+		}
+	}
+	return nil
 }
 
 // DeleteMealItem removes a dish.

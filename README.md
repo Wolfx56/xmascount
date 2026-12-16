@@ -24,9 +24,10 @@ interface.
   from every recipient, convertible into a gift.
 - **Extra expenses** — decoration, transport, drinks, wrapping…
 - **Summary** — per-member balances and suggested reimbursements, with
-  recorded payments (manual, partial, dated and annotated), remaining balances
-  and an undo action.
-- **Meals** — sections by day, meals, dishes and assigned member.
+  recorded payments (manual, partial, dated and annotated), remaining balances,
+  a dedicated meals card and an undo action.
+- **Meals** — sections by day, meals, dishes and assigned member, with an
+  optional price per dish included in the recap.
 - **Family** — members, roles, Keycloak linking, archiving.
 
 > Current state: the six tabs are functional, with equal or custom

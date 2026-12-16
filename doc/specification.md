@@ -101,11 +101,17 @@ For each member:
 
 ```
 paid     = Σ contributions advanced by the member
-owed     = Σ shares of the expenses they participate in
+owed     = Σ shares of the expenses and priced meal items they participate in
 sent     = Σ reimbursements already paid by the member
 received = Σ reimbursements already received by the member
 balance  = paid − owed + sent − received
 ```
+
+A priced meal item is a financial entry outside the gift budget: the member
+assigned to the dish advances its optional price (`amount_cents`) and the
+participants share it equally or with custom shares, exactly like an expense.
+Meal purchases feed the same balances, settlements and recorded reimbursements.
+The `Σ shares = amount_cents` invariant applies to every priced dish.
 
 Global invariant: `Σ balances = 0`, including after reimbursements.
 
@@ -250,7 +256,12 @@ migration of existing data to an initial season.
 - A payment can also be entered manually (payer, beneficiary, amount, date and
   optional note), for example when the money went to another creditor than the
   proposed one. A partial amount leaves the remainder in the proposals.
-- Detailed table of all visible expenses.
+- Detailed table of all visible expenses (gifts and extra expenses).
+- Dedicated **Meals** card listing every priced dish with its day/meal
+  context, the member who advanced the price, the amount and the shares, plus
+  the meal total. Meal purchases are included in the global totals
+  (`expensesCents`, `mealsCents`, `mealCount`) and in the balances even though
+  they are not stored in `expenses`.
 - If gifts are hidden from the reader, the detail omits them and a note
   explains that balances, totals and settlements remain global.
 - Alert if the zero-sum invariant is violated (should not happen).
@@ -281,9 +292,17 @@ Three-level hierarchy:
 
 - Add/edit/delete at all three levels.
 - Reordering with up/down buttons.
-- No amount in this tab: purchases go to extra expenses.
+- A dish may carry an optional price: the assigned member advances it and the
+  participants split it with equal or custom shares (same rules as expenses,
+  including remainder distribution and `Σ shares = price`). A zero price is a
+  free dish; a price above zero requires an assigned member. The member
+  assigned to the dish is the payer.
+- Deleting a day deletes its meals, dishes and purchase shares (cascade).
+- Purchases are not stored in `expenses`; their shares live in
+  `meal_item_shares` and feed the summary and reimbursements.
 - Can a dish be assigned to an archived member? No: only active members are
-  offered, but an existing dish keeps its assignment.
+  offered, but an existing dish keeps its assignment and its price.
+- No amount at the meal or day level: the price belongs to each dish.
 
 **Acceptance criteria**
 
@@ -358,7 +377,11 @@ meals
 
 meal_items
   id, meal_id → meals (cascade), title, member_id → members,
-  note, done, position
+  note, amount_cents, done, position
+
+meal_item_shares
+  meal_item_id → meal_items (cascade), member_id → members,
+  share_cents, PRIMARY KEY (meal_item_id, member_id)
 ```
 
 ### Why a single `expenses` table?
@@ -487,8 +510,17 @@ Contract notes:
   `AAAA-MM-JJ` date defaulting to today; `note` is optional and limited to 500
   characters. Deleting an unknown reimbursement returns `404`.
 - `PATCH /meals/:id` replaces the label and time.
-- `PATCH /meal-items/:id` replaces the title, assigned member, note and `done`
-  state; this is also what the front end sends to tick a dish.
+- `PATCH /meal-items/:id` replaces the title, assigned member, note, `done`
+  state, optional price and its split; this is also what the front end sends
+  to tick a dish. `amountCents` defaults to zero (free dish) and then no
+  `split` is required; when positive, `split` uses the same `equal` / `custom`
+  payload as expenses and the assigned member is the payer. Shares sum exactly
+  to `amountCents`.
+- `GET /recap` returns the synthetic `meals` list (priced dishes with
+  day/meal context, payer, amount and shares) and `totals` with `mealsCents`
+  and `mealCount`. `totals.expensesCents` includes meals, gifts and extra
+  expenses. Meal purchases are included in balances and in the guard that
+  validates reimbursements.
 - Lists are sorted: expenses by descending date, then id; meals by position
   then id.
 - Archived members remain readable and accepted in an existing expense or an

@@ -149,8 +149,23 @@ export interface RecapTotals {
   expensesCents: number
   giftsCents: number
   extrasCents: number
+  mealsCents: number
   giftCount: number
   extraCount: number
+  mealCount: number
+}
+
+export interface RecapMeal {
+  id: number
+  dayId: number
+  dayLabel: string
+  dayDate?: string
+  mealId: number
+  mealLabel: string
+  title: string
+  memberId: number
+  amountCents: number
+  shares: Share[]
 }
 
 export interface RecapResponse {
@@ -159,6 +174,7 @@ export interface RecapResponse {
   settlements: RecapSettlement[]
   reimbursements: Reimbursement[]
   expenses: Expense[]
+  meals: RecapMeal[]
   totals: RecapTotals
   hasHiddenGifts: boolean
 }
@@ -169,8 +185,19 @@ export interface MealItem {
   title: string
   memberId?: number | null
   note?: string
+  amountCents: number
+  shares: Share[]
   done: boolean
   position: number
+}
+
+export interface MealItemPayload {
+  title: string
+  memberId?: number | null
+  note?: string
+  done?: boolean
+  amountCents?: number
+  split?: SplitPayload
 }
 
 export interface Meal {

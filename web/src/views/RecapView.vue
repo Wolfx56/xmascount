@@ -14,6 +14,7 @@ import {
   ScaleIcon,
   Undo2Icon,
   UsersIcon,
+  UtensilsCrossedIcon,
   WalletIcon,
 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
@@ -89,6 +90,7 @@ const reimbursements = computed(() =>
   })),
 )
 const expenses = computed(() => recap.value?.expenses ?? [])
+const meals = computed(() => recap.value?.meals ?? [])
 const totals = computed(() => recap.value?.totals)
 const activeCount = computed(() => (recap.value?.members ?? []).filter((member) => member.active).length)
 const creditorCount = computed(() => balances.value.filter((balance) => balance.balanceCents > 0).length)
@@ -206,8 +208,8 @@ function payerContributions(expense: Expense) {
     : [{ memberId: expense.payerId, paidCents: expense.amountCents }]
 }
 
-function shareLabel(expense: Expense, memberId: number): string {
-  const share = expense.shares.find((entry) => entry.memberId === memberId)
+function sharesLabel(shares: Expense['shares'], memberId: number): string {
+  const share = shares.find((entry) => entry.memberId === memberId)
   return `${memberName(memberId)} : ${formatEuros(share?.shareCents ?? 0)}`
 }
 
@@ -234,8 +236,8 @@ function notifyError(err: unknown) {
     </template>
   </PageHeader>
 
-  <div v-if="loading" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-    <Skeleton v-for="i in 4" :key="i" class="h-24 w-full rounded-2xl" />
+  <div v-if="loading" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    <Skeleton v-for="i in 5" :key="i" class="h-24 w-full rounded-2xl" />
   </div>
 
   <div v-else-if="error" class="christmas-card flex flex-col items-center gap-3 p-10 text-center">
@@ -244,7 +246,7 @@ function notifyError(err: unknown) {
   </div>
 
   <template v-else-if="recap">
-    <div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
       <div class="christmas-card flex items-center gap-3 p-4">
         <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
           <WalletIcon class="size-5" />
@@ -270,6 +272,15 @@ function notifyError(err: unknown) {
         <div>
           <p class="text-xs uppercase tracking-wide text-muted-foreground">Frais annexes</p>
           <p class="font-heading text-2xl font-semibold tabular-nums">{{ formatEuros(totals?.extrasCents ?? 0) }}</p>
+        </div>
+      </div>
+      <div class="christmas-card flex items-center gap-3 p-4">
+        <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+          <UtensilsCrossedIcon class="size-5" />
+        </span>
+        <div>
+          <p class="text-xs uppercase tracking-wide text-muted-foreground">Repas</p>
+          <p class="font-heading text-2xl font-semibold tabular-nums">{{ formatEuros(totals?.mealsCents ?? 0) }}</p>
         </div>
       </div>
       <div class="christmas-card flex items-center gap-3 p-4">
@@ -499,6 +510,77 @@ function notifyError(err: unknown) {
     </div>
 
     <section class="christmas-card mt-4 overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+        <div class="flex items-center gap-2">
+          <UtensilsCrossedIcon class="size-5 text-primary" />
+          <h2 class="font-heading text-xl font-semibold">Repas</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs tabular-nums text-muted-foreground">{{ formatEuros(totals?.mealsCents ?? 0) }}</span>
+          <Badge variant="outline">{{ meals.length }}</Badge>
+        </div>
+      </div>
+      <div v-if="meals.length === 0" class="px-4 py-8 text-center text-sm text-muted-foreground">
+        Aucun plat avec un prix pour le moment. Ajoutez un prix aux plats dans l’onglet Repas
+        pour les inclure aux comptes.
+      </div>
+      <div v-else class="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Jour / repas</TableHead>
+              <TableHead>Plat</TableHead>
+              <TableHead class="text-right">Prix</TableHead>
+              <TableHead>Payé par</TableHead>
+              <TableHead>Répartition</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="meal in meals" :key="meal.id">
+              <TableCell class="whitespace-nowrap">
+                <p class="text-sm font-medium">{{ meal.dayLabel }}</p>
+                <p class="text-xs text-muted-foreground">
+                  {{ meal.mealLabel }}<template v-if="meal.dayDate"> · {{ formatShortDate(meal.dayDate) }}</template>
+                </p>
+              </TableCell>
+              <TableCell class="min-w-32">
+                <p class="font-medium">{{ meal.title }}</p>
+              </TableCell>
+              <TableCell class="whitespace-nowrap text-right font-medium tabular-nums">
+                {{ formatEuros(meal.amountCents) }}
+              </TableCell>
+              <TableCell class="whitespace-nowrap">
+                <div class="flex items-center gap-1.5">
+                  <Avatar class="size-6">
+                    <AvatarFallback
+                      :style="{ backgroundColor: membersById.get(meal.memberId)?.color, color: textColorFor(membersById.get(meal.memberId)?.color ?? '') }"
+                      class="text-[9px] font-semibold"
+                    >
+                      {{ initials(memberName(meal.memberId)) }}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span class="text-sm">{{ memberName(meal.memberId) }}</span>
+                </div>
+              </TableCell>
+              <TableCell>
+                <div class="flex max-w-md flex-wrap gap-1">
+                  <Badge
+                    v-for="share in meal.shares"
+                    :key="share.memberId"
+                    variant="outline"
+                    class="font-normal"
+                  >
+                    {{ sharesLabel(meal.shares, share.memberId) }}
+                  </Badge>
+                </div>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+
+    <section class="christmas-card mt-4 overflow-hidden">
       <div class="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
         <h2 class="font-heading text-xl font-semibold">Détail des dépenses</h2>
         <Badge variant="outline">{{ expenses.length }}</Badge>
@@ -576,7 +658,7 @@ function notifyError(err: unknown) {
                     variant="outline"
                     class="font-normal"
                   >
-                    {{ shareLabel(expense, share.memberId) }}
+                    {{ sharesLabel(expense.shares, share.memberId) }}
                   </Badge>
                 </div>
               </TableCell>
