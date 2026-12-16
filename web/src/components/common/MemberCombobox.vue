@@ -84,7 +84,7 @@ function displayValue(value: unknown): string {
       <ComboboxContent
         position="popper"
         :side-offset="4"
-        class="z-50 max-h-72 min-w-56 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-md"
+        class="z-50 max-h-[min(18rem,60dvh)] min-w-56 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-md"
       >
         <ComboboxViewport class="max-h-72 overflow-y-auto p-1">
           <ComboboxEmpty class="px-2 py-2 text-sm text-muted-foreground">
@@ -94,7 +94,7 @@ function displayValue(value: unknown): string {
           <ComboboxItem
             v-if="allowEmpty"
             :value="0"
-            class="relative flex w-full cursor-default select-none items-center gap-2 rounded-sm py-1.5 pl-2 pr-8 text-sm outline-hidden data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+            class="relative flex w-full cursor-default select-none items-center gap-2 rounded-sm min-h-11 py-2.5 pl-2 pr-8 text-sm sm:min-h-0 sm:py-1.5 outline-hidden data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
           >
             <span class="text-muted-foreground">{{ emptyLabel }}</span>
             <span class="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
@@ -108,7 +108,7 @@ function displayValue(value: unknown): string {
             v-for="member in sortedMembers"
             :key="member.id"
             :value="member.id"
-            class="relative flex w-full cursor-default select-none items-center gap-2 rounded-sm py-1.5 pl-2 pr-8 text-sm outline-hidden data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+            class="relative flex w-full cursor-default select-none items-center gap-2 rounded-sm min-h-11 py-2.5 pl-2 pr-8 text-sm sm:min-h-0 sm:py-1.5 outline-hidden data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
           >
             <span class="min-w-0 flex-1 truncate">
               {{ member.name }}<span v-if="!member.active" class="text-muted-foreground"> (archivé)</span>

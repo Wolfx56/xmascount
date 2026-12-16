@@ -385,3 +385,30 @@ cascade; a dedicated share table keeps the transactional updates simple.
 balances and proposals, while recorded reimbursements stay unchanged like for
 ordinary expenses. Meals are outside the gift-budget visibility rules: no
 dish is hidden from a member.
+
+## D27 — Mobile-first application shell and responsive primitives
+
+**Context**: the family uses the app on phones while shopping and in the
+kitchen. The desktop-first layout (horizontal nav, wide data tables, 24–32 px
+icon buttons, centered `vh` modals) was not practical at 375 px.
+
+**Decision**:
+
+- use a fixed bottom navigation on mobile with `env(safe-area-inset-bottom)`
+  and keep the desktop header navigation from `md`;
+- treat data tables (`Famille`, recap expenses and meals) as desktop-only and
+  render stacked cards below `md`;
+- move secondary row actions into an overflow menu on mobile and keep inline
+  icons on desktop;
+- open dialogs as bottom sheets on mobile (`max-h-[92dvh]`, internal scroll,
+  safe-area padding) and keep the desktop centered dialog from `sm`;
+- enforce 44 px minimum touch targets on mobile/coarse pointers in
+  `style.css`, enlarging checkbox hit areas without changing their visual
+  size, and keep 16 px inputs to prevent iOS zoom.
+
+`web/src/components/ui/` primitives (`DialogContent`, `AlertDialogContent`,
+select/combobox items) were adjusted for this behaviour; the changes are
+responsive-only and documented here.
+
+**Consequence**: `AGENTS.md` now requires designing and validating at 375 px
+first, with a mobile checklist in the definition of done.

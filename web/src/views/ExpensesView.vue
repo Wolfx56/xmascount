@@ -148,41 +148,41 @@ function notifyError(err: unknown) {
     </template>
   </PageHeader>
 
-  <div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
+  <div class="mb-4 grid grid-cols-2 gap-2 sm:mb-5 sm:gap-3 lg:grid-cols-4">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
         <WalletIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Total</p>
-        <p class="font-heading text-2xl font-semibold tabular-nums">{{ formatEuros(totalCents) }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Total</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl tabular-nums">{{ formatEuros(totalCents) }}</p>
       </div>
     </div>
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-primary/10 text-primary">
         <ReceiptTextIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Frais</p>
-        <p class="font-heading text-2xl font-semibold">{{ expenses.length }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Frais</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ expenses.length }}</p>
       </div>
     </div>
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-gold/20 text-accent-foreground">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-gold/20 text-accent-foreground">
         <TagsIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Catégories</p>
-        <p class="font-heading text-2xl font-semibold">{{ categoriesUsed }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Catégories</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ categoriesUsed }}</p>
       </div>
     </div>
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-muted text-muted-foreground">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-muted text-muted-foreground">
         <ScaleIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Moyenne</p>
-        <p class="font-heading text-2xl font-semibold tabular-nums">{{ formatEuros(averageCents) }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Moyenne</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl tabular-nums">{{ formatEuros(averageCents) }}</p>
       </div>
     </div>
   </div>
@@ -221,7 +221,7 @@ function notifyError(err: unknown) {
       <ReceiptTextIcon class="size-7" />
     </div>
     <div>
-      <h2 class="font-heading text-2xl font-semibold">
+      <h2 class="font-heading text-xl font-semibold sm:text-2xl">
         {{ expenses.length === 0 ? 'Aucun frais pour le moment' : 'Aucun frais dans cette catégorie' }}
       </h2>
       <p class="mt-1 max-w-md text-sm text-muted-foreground">

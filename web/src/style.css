@@ -145,8 +145,15 @@
     scroll-behavior: smooth;
   }
 
+  html,
+  body,
+  #app {
+    min-height: 100dvh;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
+    overflow-x: clip;
     min-height: 100vh;
     background-image:
       radial-gradient(60rem 40rem at 110% -10%, color-mix(in oklab, var(--gold) 12%, transparent), transparent 60%),
@@ -168,12 +175,45 @@
   button:not(:disabled),
   select:not(:disabled),
   summary,
+  a[data-slot="button"],
   [role="button"]:not([aria-disabled="true"]),
   [role="combobox"]:not([aria-disabled="true"]),
   [role="tab"]:not([aria-disabled="true"]),
   [role="checkbox"]:not([aria-disabled="true"]),
   [role="switch"]:not([aria-disabled="true"]) {
     cursor: pointer;
+  }
+
+  button,
+  a,
+  select,
+  summary,
+  [role="button"],
+  [role="combobox"],
+  [role="tab"],
+  [role="checkbox"],
+  [role="switch"] {
+    touch-action: manipulation;
+  }
+
+  @media (max-width: 639px), (pointer: coarse) {
+    button:not([role="checkbox"]):not([role="switch"]),
+    a[data-slot="button"],
+    [role="button"],
+    [role="combobox"],
+    [role="tab"] {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+
+    input:not([type="checkbox"]):not([type="radio"]),
+    select {
+      min-height: 2.75rem;
+    }
+
+    [role="checkbox"]::after {
+      inset: -0.875rem !important;
+    }
   }
 }
 

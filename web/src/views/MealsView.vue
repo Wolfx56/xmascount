@@ -6,6 +6,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   ListChecksIcon,
+  MoreVerticalIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
@@ -30,6 +31,12 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMembers } from '@/composables/useMembers'
 import { ApiError, api } from '@/lib/api'
@@ -265,50 +272,50 @@ function notifyError(err: unknown) {
     </template>
   </PageHeader>
 
-  <div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+  <div class="mb-4 grid grid-cols-2 gap-2 sm:mb-5 sm:gap-3 lg:grid-cols-5">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-primary/10 text-primary">
         <CalendarDaysIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Jours</p>
-        <p class="font-heading text-2xl font-semibold">{{ days.length }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Jours</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ days.length }}</p>
       </div>
     </div>
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-gold/20 text-accent-foreground">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-gold/20 text-accent-foreground">
         <UtensilsCrossedIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Repas</p>
-        <p class="font-heading text-2xl font-semibold">{{ mealCount }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Repas</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ mealCount }}</p>
       </div>
     </div>
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
         <ListChecksIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Plats</p>
-        <p class="font-heading text-2xl font-semibold">{{ itemCount }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Plats</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ itemCount }}</p>
       </div>
     </div>
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-muted text-muted-foreground">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-muted text-muted-foreground">
         <CheckCircle2Icon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Prêts</p>
-        <p class="font-heading text-2xl font-semibold">{{ doneCount }} / {{ itemCount }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Prêts</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ doneCount }} / {{ itemCount }}</p>
       </div>
     </div>
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-primary/10 text-primary">
         <WalletIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Total repas</p>
-        <p class="font-heading text-2xl font-semibold tabular-nums">{{ formatEuros(mealTotalCents) }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Total repas</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl tabular-nums">{{ formatEuros(mealTotalCents) }}</p>
       </div>
     </div>
   </div>
@@ -327,7 +334,7 @@ function notifyError(err: unknown) {
       <UtensilsCrossedIcon class="size-7" />
     </div>
     <div>
-      <h2 class="font-heading text-2xl font-semibold">Le menu est encore vide</h2>
+      <h2 class="font-heading text-xl font-semibold sm:text-2xl">Le menu est encore vide</h2>
       <p class="mt-1 max-w-md text-sm text-muted-foreground">
         Ajoutez un jour de fête, puis ses repas et les plats que chacun prépare.
       </p>
@@ -339,10 +346,10 @@ function notifyError(err: unknown) {
   </div>
 
   <div v-else class="space-y-4">
-    <section v-for="day in days" :key="day.id" class="christmas-card p-4 sm:p-5">
+    <section v-for="day in days" :key="day.id" class="christmas-card p-3 sm:p-5">
       <header class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex items-start gap-3">
-          <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+          <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-primary/10 text-primary">
             <CalendarDaysIcon class="size-5" />
           </span>
           <div>
@@ -350,41 +357,73 @@ function notifyError(err: unknown) {
             <p class="text-xs text-muted-foreground">{{ day.date ? formatDate(day.date) : 'Date libre' }}</p>
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-1">
+        <div class="flex items-center gap-1">
           <Button size="sm" @click="openCreateMeal(day)">
             <PlusIcon class="size-4" />
             Repas
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            :disabled="moving !== null"
-            aria-label="Monter le jour"
-            @click="move('day', day.id, 'up')"
-          >
-            <ChevronUpIcon class="size-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            :disabled="moving !== null"
-            aria-label="Descendre le jour"
-            @click="move('day', day.id, 'down')"
-          >
-            <ChevronDownIcon class="size-4" />
-          </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Modifier le jour" @click="openEditDay(day)">
-            <PencilIcon class="size-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            class="text-destructive hover:text-destructive"
-            aria-label="Supprimer le jour"
-            @click="askDelete('day', day.id, day.label)"
-          >
-            <Trash2Icon class="size-4" />
-          </Button>
+          <div class="hidden items-center gap-1 md:flex">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              :disabled="moving !== null"
+              aria-label="Monter le jour"
+              @click="move('day', day.id, 'up')"
+            >
+              <ChevronUpIcon class="size-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              :disabled="moving !== null"
+              aria-label="Descendre le jour"
+              @click="move('day', day.id, 'down')"
+            >
+              <ChevronDownIcon class="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Modifier le jour" @click="openEditDay(day)">
+              <PencilIcon class="size-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              class="text-destructive hover:text-destructive"
+              aria-label="Supprimer le jour"
+              @click="askDelete('day', day.id, day.label)"
+            >
+              <Trash2Icon class="size-4" />
+            </Button>
+          </div>
+          <div class="md:hidden">
+            <DropdownMenu>
+              <DropdownMenuTrigger as-child>
+                <Button variant="ghost" size="icon-sm" aria-label="Actions du jour">
+                  <MoreVerticalIcon class="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem :disabled="moving !== null" @select="move('day', day.id, 'up')">
+                  <ChevronUpIcon class="size-4" />
+                  Monter le jour
+                </DropdownMenuItem>
+                <DropdownMenuItem :disabled="moving !== null" @select="move('day', day.id, 'down')">
+                  <ChevronDownIcon class="size-4" />
+                  Descendre le jour
+                </DropdownMenuItem>
+                <DropdownMenuItem @select="openEditDay(day)">
+                  <PencilIcon class="size-4" />
+                  Modifier le jour
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  variant="destructive"
+                  @select="askDelete('day', day.id, day.label)"
+                >
+                  <Trash2Icon class="size-4" />
+                  Supprimer le jour
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
       </header>
 
@@ -405,40 +444,72 @@ function notifyError(err: unknown) {
               </p>
               <p class="text-xs text-muted-foreground">{{ meal.items.length }} plat{{ meal.items.length > 1 ? 's' : '' }}</p>
             </div>
-            <div class="flex items-center gap-0.5">
-              <Button variant="ghost" size="icon-xs" aria-label="Ajouter un plat" @click="openCreateItem(meal)">
-                <PlusIcon class="size-3.5" />
+            <div class="flex shrink-0 items-center gap-1">
+              <Button variant="ghost" size="icon-sm" aria-label="Ajouter un plat" @click="openCreateItem(meal)">
+                <PlusIcon class="size-4" />
               </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                :disabled="moving !== null"
-                aria-label="Monter le repas"
-                @click="move('meal', meal.id, 'up')"
-              >
-                <ChevronUpIcon class="size-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                :disabled="moving !== null"
-                aria-label="Descendre le repas"
-                @click="move('meal', meal.id, 'down')"
-              >
-                <ChevronDownIcon class="size-3.5" />
-              </Button>
-              <Button variant="ghost" size="icon-xs" aria-label="Modifier le repas" @click="openEditMeal(meal)">
-                <PencilIcon class="size-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                class="text-destructive hover:text-destructive"
-                aria-label="Supprimer le repas"
-                @click="askDelete('meal', meal.id, meal.label)"
-              >
-                <Trash2Icon class="size-3.5" />
-              </Button>
+              <div class="hidden items-center gap-1 md:flex">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  :disabled="moving !== null"
+                  aria-label="Monter le repas"
+                  @click="move('meal', meal.id, 'up')"
+                >
+                  <ChevronUpIcon class="size-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  :disabled="moving !== null"
+                  aria-label="Descendre le repas"
+                  @click="move('meal', meal.id, 'down')"
+                >
+                  <ChevronDownIcon class="size-4" />
+                </Button>
+                <Button variant="ghost" size="icon-sm" aria-label="Modifier le repas" @click="openEditMeal(meal)">
+                  <PencilIcon class="size-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  class="text-destructive hover:text-destructive"
+                  aria-label="Supprimer le repas"
+                  @click="askDelete('meal', meal.id, meal.label)"
+                >
+                  <Trash2Icon class="size-4" />
+                </Button>
+              </div>
+              <div class="md:hidden">
+                <DropdownMenu>
+                  <DropdownMenuTrigger as-child>
+                    <Button variant="ghost" size="icon-sm" aria-label="Actions du repas">
+                      <MoreVerticalIcon class="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem :disabled="moving !== null" @select="move('meal', meal.id, 'up')">
+                      <ChevronUpIcon class="size-4" />
+                      Monter le repas
+                    </DropdownMenuItem>
+                    <DropdownMenuItem :disabled="moving !== null" @select="move('meal', meal.id, 'down')">
+                      <ChevronDownIcon class="size-4" />
+                      Descendre le repas
+                    </DropdownMenuItem>
+                    <DropdownMenuItem @select="openEditMeal(meal)">
+                      <PencilIcon class="size-4" />
+                      Modifier le repas
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      variant="destructive"
+                      @select="askDelete('meal', meal.id, meal.label)"
+                    >
+                      <Trash2Icon class="size-4" />
+                      Supprimer le repas
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             </div>
           </header>
 
@@ -475,40 +546,70 @@ function notifyError(err: unknown) {
                   <Badge v-if="item.amountCents > 0" variant="secondary" class="tabular-nums">
                     {{ formatEuros(item.amountCents) }}
                   </Badge>
-                  <span v-if="item.note" class="truncate">· {{ item.note }}</span>
+                  <span v-if="item.note" class="min-w-0 break-words">· {{ item.note }}</span>
                 </div>
               </div>
-              <div class="flex shrink-0 items-center gap-0.5">
+              <div class="hidden shrink-0 items-center gap-1 md:flex">
                 <Button
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   :disabled="moving !== null"
                   aria-label="Monter le plat"
                   @click="move('item', item.id, 'up')"
                 >
-                  <ChevronUpIcon class="size-3.5" />
+                  <ChevronUpIcon class="size-4" />
                 </Button>
                 <Button
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   :disabled="moving !== null"
                   aria-label="Descendre le plat"
                   @click="move('item', item.id, 'down')"
                 >
-                  <ChevronDownIcon class="size-3.5" />
+                  <ChevronDownIcon class="size-4" />
                 </Button>
-                <Button variant="ghost" size="icon-xs" aria-label="Modifier le plat" @click="openEditItem(item)">
-                  <PencilIcon class="size-3.5" />
+                <Button variant="ghost" size="icon-sm" aria-label="Modifier le plat" @click="openEditItem(item)">
+                  <PencilIcon class="size-4" />
                 </Button>
                 <Button
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   class="text-destructive hover:text-destructive"
                   aria-label="Supprimer le plat"
                   @click="askDelete('item', item.id, item.title)"
                 >
-                  <Trash2Icon class="size-3.5" />
+                  <Trash2Icon class="size-4" />
                 </Button>
+              </div>
+              <div class="shrink-0 md:hidden">
+                <DropdownMenu>
+                  <DropdownMenuTrigger as-child>
+                    <Button variant="ghost" size="icon-sm" :aria-label="`Actions pour ${item.title}`">
+                      <MoreVerticalIcon class="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem :disabled="moving !== null" @select="move('item', item.id, 'up')">
+                      <ChevronUpIcon class="size-4" />
+                      Monter le plat
+                    </DropdownMenuItem>
+                    <DropdownMenuItem :disabled="moving !== null" @select="move('item', item.id, 'down')">
+                      <ChevronDownIcon class="size-4" />
+                      Descendre le plat
+                    </DropdownMenuItem>
+                    <DropdownMenuItem @select="openEditItem(item)">
+                      <PencilIcon class="size-4" />
+                      Modifier le plat
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      variant="destructive"
+                      @select="askDelete('item', item.id, item.title)"
+                    >
+                      <Trash2Icon class="size-4" />
+                      Supprimer le plat
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </li>
           </ul>

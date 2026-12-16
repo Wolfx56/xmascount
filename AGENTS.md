@@ -154,8 +154,42 @@ with `credentials: same-origin`.
 - UI labels in **French**; code, comments, documentation and tooling in
   English.
 - Accessibility: labels, visible focus, keyboard navigation, AA contrast.
-- Mobile-first: test at 375 px wide.
 - Gold must not be used as the regular text color on a cream background.
+
+### Mobile-first
+
+The app is used on phones in the kitchen and while shopping: mobile is a
+first-class target, not a degraded desktop view. Design and validate at
+**375 px** first, then 360 px and 390 px, before desktop and dark mode.
+
+- **No horizontal page scroll**: at 375 px, every tab must satisfy
+  `document.documentElement.scrollWidth <= window.innerWidth`.
+- **Tables**: data tables are desktop-only. Every table needs a stacked
+  card/list equivalent below `md` (`hidden md:block` for the table,
+  `md:hidden` for the cards) showing the useful fields (title, date, amount,
+  payer, shares) without truncating key numbers.
+- **Touch targets**: interactive controls (buttons, selects, comboboxes,
+  checkboxes, color swatches) must be at least 44×44 px on mobile/coarse
+  pointers. Checkboxes keep their visual size with an enlarged hit area.
+  Icon-only buttons always carry an `aria-label`; no action may be available
+  only on hover.
+- **Actions**: at most 2–3 inline icon actions on a mobile row; secondary
+  actions (reorder, edit, delete) go into an overflow menu (`…`) on mobile and
+  stay as icons on desktop.
+- **Dialogs and forms**: dialogs open as bottom sheets / full-height scrollable
+  panels on mobile (`max-h-[92dvh]`, internal scroll, safe-area bottom
+  padding). The submit action must stay reachable with the virtual keyboard.
+  Inputs use at least 16 px font size on mobile to avoid iOS zoom, with the
+  right `type`, `inputmode` and `autocomplete`.
+- **Navigation and layout**: mobile uses the fixed bottom navigation with
+  `env(safe-area-inset-bottom)`; toolbars/search/filters stack full width on
+  mobile; stat cards use a compact 2-column grid; long names and notes wrap
+  instead of overflowing. Never rely on `100vh` alone: use `100dvh`.
+- **Validation**: after a front change, check every affected view at 375 px in
+  light and dark mode (empty, loading, error and filled states), open each
+  dialog, and verify no horizontal overflow and no overlapped fixed bars.
+- `src/components/ui/` primitives may be adjusted for responsive behaviour
+  (e.g. `DialogContent` bottom sheet); record the reason in `DECISIONS.md`.
 
 ## Auth and security
 
@@ -175,6 +209,8 @@ with `credentials: same-origin`.
 4. `doc/specification.md` and `README.md` are up to date if behavior changes.
 5. No secret, no committed `web/dist`, no committed `.db` database.
 6. The manual `make dev` flow works (or `make dev-oidc` if auth is involved).
+7. Mobile check done at 375 px (see “Mobile-first”): no horizontal scroll,
+   touch targets usable, dialogs scroll with the keyboard, dark mode checked.
 
 ## Adding a feature — checklist
 
@@ -187,14 +223,17 @@ with `credentials: same-origin`.
    permissions.
 6. Add types and methods in `web/src/lib/api.ts`.
 7. Build the view and components; update the router/nav.
-8. Check mobile rendering, dark mode and empty/error/loading states.
+8. Check the mobile layout at 375 px (cards instead of tables, 44 px touch
+   targets, dialogs with keyboard, no horizontal overflow), dark mode and
+   empty/error/loading states.
 9. Update README/spec and run `make test` + `make build`.
 
 ## Known limits
 
 - Single-year: one Christmas, no history.
 - Single instance: SQLite and a single process.
-- Meals have no amount; purchases go to extra expenses.
+- Meals carry an optional dish price included in the recap; other purchases
+  go to extra expenses.
 - The settlement heuristic is simple, not mathematically minimal.
 - Development Keycloak credentials (`alice`/`bob`, client secret) must never
   be reused in production.

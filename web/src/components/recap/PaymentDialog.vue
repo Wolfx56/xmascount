@@ -146,7 +146,7 @@ async function submit() {
 
 <template>
   <Dialog v-model:open="isOpen">
-    <DialogContent class="max-h-[92vh] overflow-y-auto sm:max-w-md">
+    <DialogContent class=" sm:max-w-md">
       <DialogHeader>
         <DialogTitle class="flex items-center gap-2">
           <HandCoinsIcon class="size-5 text-primary" />
