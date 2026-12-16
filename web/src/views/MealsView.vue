@@ -10,6 +10,7 @@ import {
   PlusIcon,
   Trash2Icon,
   UtensilsCrossedIcon,
+  WalletIcon,
 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 
@@ -26,12 +27,13 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMembers } from '@/composables/useMembers'
 import { ApiError, api } from '@/lib/api'
-import { formatDate, initials, textColorFor } from '@/lib/format'
+import { formatDate, formatEuros, initials, textColorFor } from '@/lib/format'
 import type { Meal, MealDay, MealDaysResponse, MealItem } from '@/lib/types'
 
 const year = new Date().getFullYear()
@@ -73,6 +75,17 @@ const doneCount = computed(() =>
   days.value.reduce(
     (total, day) =>
       total + day.meals.reduce((sum, meal) => sum + meal.items.filter((item) => item.done).length, 0),
+    0,
+  ),
+)
+const mealTotalCents = computed(() =>
+  days.value.reduce(
+    (total, day) =>
+      total +
+      day.meals.reduce(
+        (sum, meal) => sum + meal.items.reduce((acc, item) => acc + (item.amountCents > 0 ? item.amountCents : 0), 0),
+        0,
+      ),
     0,
   ),
 )
@@ -202,12 +215,17 @@ async function toggleDone(item: MealItem) {
   const previous = item.done
   item.done = !item.done
   try {
-    await api.patch(`/meal-items/${item.id}`, {
+    const payload: Record<string, unknown> = {
       title: item.title,
       memberId: item.memberId ?? null,
       note: item.note ?? '',
       done: item.done,
-    })
+      amountCents: item.amountCents ?? 0,
+    }
+    if (item.amountCents > 0) {
+      payload.split = { mode: 'custom', shares: item.shares ?? [] }
+    }
+    await api.patch(`/meal-items/${item.id}`, payload)
   } catch (err) {
     item.done = previous
     notifyError(err)
@@ -247,7 +265,7 @@ function notifyError(err: unknown) {
     </template>
   </PageHeader>
 
-  <div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+  <div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
     <div class="christmas-card flex items-center gap-3 p-4">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
         <CalendarDaysIcon class="size-5" />
@@ -282,6 +300,15 @@ function notifyError(err: unknown) {
       <div>
         <p class="text-xs uppercase tracking-wide text-muted-foreground">Prêts</p>
         <p class="font-heading text-2xl font-semibold">{{ doneCount }} / {{ itemCount }}</p>
+      </div>
+    </div>
+    <div class="christmas-card flex items-center gap-3 p-4">
+      <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+        <WalletIcon class="size-5" />
+      </span>
+      <div>
+        <p class="text-xs uppercase tracking-wide text-muted-foreground">Total repas</p>
+        <p class="font-heading text-2xl font-semibold tabular-nums">{{ formatEuros(mealTotalCents) }}</p>
       </div>
     </div>
   </div>
@@ -445,6 +472,9 @@ function notifyError(err: unknown) {
                     {{ memberName(item.memberId) }}
                   </span>
                   <span v-else>Non assigné</span>
+                  <Badge v-if="item.amountCents > 0" variant="secondary" class="tabular-nums">
+                    {{ formatEuros(item.amountCents) }}
+                  </Badge>
                   <span v-if="item.note" class="truncate">· {{ item.note }}</span>
                 </div>
               </div>

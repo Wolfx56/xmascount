@@ -13,6 +13,9 @@ const (
 const (
 	KindGift  = "gift"
 	KindExtra = "extra"
+	// KindMeal is synthetic: priced meal items feed the recap without being
+	// stored in the expenses table.
+	KindMeal = "meal"
 )
 
 // DefaultColors is the Christmas palette offered when creating a member.
@@ -138,15 +141,18 @@ type Meal struct {
 	Items    []MealItem `json:"items"`
 }
 
-// MealItem is a dish brought or prepared by a member.
+// MealItem is a dish brought or prepared by a member. It may carry an optional
+// price advanced by its assigned member and split between participants.
 type MealItem struct {
-	ID       int64  `json:"id"`
-	MealID   int64  `json:"mealId"`
-	Title    string `json:"title"`
-	MemberID *int64 `json:"memberId,omitempty"`
-	Note     string `json:"note,omitempty"`
-	Done     bool   `json:"done"`
-	Position int    `json:"position"`
+	ID          int64   `json:"id"`
+	MealID      int64   `json:"mealId"`
+	Title       string  `json:"title"`
+	MemberID    *int64  `json:"memberId,omitempty"`
+	Note        string  `json:"note,omitempty"`
+	AmountCents int64   `json:"amountCents"`
+	Shares      []Share `json:"shares"`
+	Done        bool    `json:"done"`
+	Position    int     `json:"position"`
 }
 
 // Balance is a member's position in the recap. BalanceCents is the residual

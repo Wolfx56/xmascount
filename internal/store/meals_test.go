@@ -41,7 +41,11 @@ func TestMealPlanningTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := st.CreateMealItem(ctx, dinner.ID, "Dinde", &member.ID, "Prévoir 4 kg")
+	item, err := st.CreateMealItem(ctx, dinner.ID, domain.MealItem{
+		Title:    "Dinde",
+		MemberID: &member.ID,
+		Note:     "Prévoir 4 kg",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +104,98 @@ func TestMealPlanningTree(t *testing.T) {
 	}
 	if _, err := st.GetMeal(ctx, dinner.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("meal after cascade = %v, want ErrNotFound", err)
+	}
+}
+
+func TestMealItemPurchaseShares(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "meals.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	alice, err := st.CreateMember(ctx, domain.Member{Name: "Alice", Role: domain.RoleAdmin, Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bob, err := st.CreateMember(ctx, domain.Member{Name: "Bob", Role: domain.RoleMember, Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	day, err := st.CreateMealDay(ctx, "2026-12-24", "Mardi 24 décembre")
+	if err != nil {
+		t.Fatal(err)
+	}
+	meal, err := st.CreateMeal(ctx, day.ID, "Dîner", "20:00")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	item, err := st.CreateMealItem(ctx, meal.ID, domain.MealItem{
+		Title:       "Dinde",
+		MemberID:    &alice.ID,
+		AmountCents: 1501,
+		Shares: []domain.Share{
+			{MemberID: alice.ID, ShareCents: 751},
+			{MemberID: bob.ID, ShareCents: 750},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateMealItem: %v", err)
+	}
+	if item.AmountCents != 1501 || len(item.Shares) != 2 ||
+		item.Shares[0].MemberID != alice.ID || item.Shares[0].ShareCents != 751 ||
+		item.Shares[1].MemberID != bob.ID || item.Shares[1].ShareCents != 750 {
+		t.Fatalf("created item = %+v", item)
+	}
+
+	days, err := st.ListMealDays(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(days[0].Meals[0].Items) != 1 ||
+		len(days[0].Meals[0].Items[0].Shares) != 2 ||
+		days[0].Meals[0].Items[0].AmountCents != 1501 {
+		t.Fatalf("listed item = %+v", days[0].Meals[0].Items)
+	}
+
+	item.AmountCents = 2000
+	item.Shares = []domain.Share{
+		{MemberID: alice.ID, ShareCents: 1000},
+		{MemberID: bob.ID, ShareCents: 1000},
+	}
+	updated, err := st.UpdateMealItem(ctx, item.ID, item)
+	if err != nil {
+		t.Fatalf("UpdateMealItem: %v", err)
+	}
+	if updated.AmountCents != 2000 || len(updated.Shares) != 2 || updated.Shares[0].ShareCents != 1000 {
+		t.Fatalf("updated item = %+v", updated)
+	}
+
+	updated.AmountCents = 0
+	updated.Shares = []domain.Share{}
+	cleared, err := st.UpdateMealItem(ctx, item.ID, updated)
+	if err != nil {
+		t.Fatalf("clearing price: %v", err)
+	}
+	if cleared.AmountCents != 0 || len(cleared.Shares) != 0 {
+		t.Fatalf("cleared item = %+v", cleared)
+	}
+
+	updated.AmountCents = 500
+	updated.Shares = []domain.Share{{MemberID: alice.ID, ShareCents: 500}}
+	if _, err := st.UpdateMealItem(ctx, item.ID, updated); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteMealItem(ctx, item.ID); err != nil {
+		t.Fatal(err)
+	}
+	var shareCount int
+	if err := st.db.QueryRow(`SELECT COUNT(*) FROM meal_item_shares WHERE meal_item_id = ?`, item.ID).Scan(&shareCount); err != nil {
+		t.Fatal(err)
+	}
+	if shareCount != 0 {
+		t.Fatalf("shares after delete = %d, want 0", shareCount)
 	}
 }
 

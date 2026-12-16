@@ -23,8 +23,23 @@ type recapTotals struct {
 	ExpensesCents int64 `json:"expensesCents"`
 	GiftsCents    int64 `json:"giftsCents"`
 	ExtrasCents   int64 `json:"extrasCents"`
+	MealsCents    int64 `json:"mealsCents"`
 	GiftCount     int   `json:"giftCount"`
 	ExtraCount    int   `json:"extraCount"`
+	MealCount     int   `json:"mealCount"`
+}
+
+type recapMeal struct {
+	ID          int64          `json:"id"`
+	DayID       int64          `json:"dayId"`
+	DayLabel    string         `json:"dayLabel"`
+	DayDate     string         `json:"dayDate,omitempty"`
+	MealID      int64          `json:"mealId"`
+	MealLabel   string         `json:"mealLabel"`
+	Title       string         `json:"title"`
+	MemberID    int64          `json:"memberId"`
+	AmountCents int64          `json:"amountCents"`
+	Shares      []domain.Share `json:"shares"`
 }
 
 func recapHandler(st *store.Store) gin.HandlerFunc {
@@ -46,8 +61,17 @@ func recapHandler(st *store.Store) gin.HandlerFunc {
 			writeStoreError(c, err, "loading recap reimbursements", nil)
 			return
 		}
+		mealDays, err := st.ListMealDays(ctx)
+		if err != nil {
+			writeStoreError(c, err, "loading recap meals", nil)
+			return
+		}
 
-		balances, settlements := domain.ComputeRecap(members, expenses, reimbursements)
+		mealExpenses := domain.MealItemExpenses(mealDays)
+		allExpenses := make([]domain.Expense, 0, len(expenses)+len(mealExpenses))
+		allExpenses = append(allExpenses, expenses...)
+		allExpenses = append(allExpenses, mealExpenses...)
+		balances, settlements := domain.ComputeRecap(members, allExpenses, reimbursements)
 		visibleExpenses, hasHiddenGifts := visibleRecapExpenses(expenses, viewerID)
 		memberByID := make(map[int64]domain.Member, len(members))
 		for _, member := range members {
@@ -81,12 +105,43 @@ func recapHandler(st *store.Store) gin.HandlerFunc {
 			}
 		}
 
+		meals := make([]recapMeal, 0)
+		for _, day := range mealDays {
+			for _, meal := range day.Meals {
+				for _, item := range meal.Items {
+					if item.AmountCents <= 0 || item.MemberID == nil || *item.MemberID <= 0 {
+						continue
+					}
+					shares := item.Shares
+					if shares == nil {
+						shares = make([]domain.Share, 0)
+					}
+					meals = append(meals, recapMeal{
+						ID:          item.ID,
+						DayID:       day.ID,
+						DayLabel:    day.Label,
+						DayDate:     day.Date,
+						MealID:      meal.ID,
+						MealLabel:   meal.Label,
+						Title:       item.Title,
+						MemberID:    *item.MemberID,
+						AmountCents: item.AmountCents,
+						Shares:      shares,
+					})
+					totals.ExpensesCents += item.AmountCents
+					totals.MealsCents += item.AmountCents
+					totals.MealCount++
+				}
+			}
+		}
+
 		c.JSON(http.StatusOK, gin.H{
 			"members":        members,
 			"balances":       balanceDTOs,
 			"settlements":    settlements,
 			"reimbursements": reimbursements,
 			"expenses":       visibleExpenses,
+			"meals":          meals,
 			"totals":         totals,
 			"hasHiddenGifts": hasHiddenGifts,
 		})

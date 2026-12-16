@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Wolfx56/xmascount/internal/domain"
 	"github.com/Wolfx56/xmascount/internal/store"
 )
 
@@ -25,10 +26,12 @@ type mealRequest struct {
 }
 
 type mealItemRequest struct {
-	Title    string `json:"title"`
-	MemberID *int64 `json:"memberId"`
-	Note     string `json:"note"`
-	Done     bool   `json:"done"`
+	Title       string            `json:"title"`
+	MemberID    *int64            `json:"memberId"`
+	Note        string            `json:"note"`
+	Done        bool              `json:"done"`
+	AmountCents int64             `json:"amountCents"`
+	Split       domain.SplitInput `json:"split"`
 }
 
 type moveRequest struct {
@@ -193,21 +196,17 @@ func createMealItem(st *store.Store, logger *slog.Logger) gin.HandlerFunc {
 			fail(c, http.StatusBadRequest, "invalid_json", "Corps de requête invalide.")
 			return
 		}
-		title, note, err := validateItemInput(req.Title, req.Note)
+		item, err := prepareMealItem(c.Request.Context(), st, req)
 		if err != nil {
 			writeExpenseError(c, err, "creating meal item", logger)
 			return
 		}
-		if err := validateMemberRef(c.Request.Context(), st, req.MemberID); err != nil {
-			writeExpenseError(c, err, "creating meal item", logger)
-			return
-		}
-		item, err := st.CreateMealItem(c.Request.Context(), mealID, title, req.MemberID, note)
+		created, err := st.CreateMealItem(c.Request.Context(), mealID, item)
 		if err != nil {
 			writeStoreError(c, err, "creating meal item", logger)
 			return
 		}
-		c.JSON(http.StatusCreated, item)
+		c.JSON(http.StatusCreated, created)
 	}
 }
 
@@ -227,19 +226,17 @@ func updateMealItem(st *store.Store, logger *slog.Logger) gin.HandlerFunc {
 			fail(c, http.StatusBadRequest, "invalid_json", "Corps de requête invalide.")
 			return
 		}
-		title, note, err := validateItemInput(req.Title, req.Note)
+		prepared, err := prepareMealItem(c.Request.Context(), st, req)
 		if err != nil {
 			writeExpenseError(c, err, "updating meal item", logger)
 			return
 		}
-		if err := validateMemberRef(c.Request.Context(), st, req.MemberID); err != nil {
-			writeExpenseError(c, err, "updating meal item", logger)
-			return
-		}
-		current.Title = title
-		current.MemberID = req.MemberID
-		current.Note = note
+		current.Title = prepared.Title
+		current.MemberID = prepared.MemberID
+		current.Note = prepared.Note
 		current.Done = req.Done
+		current.AmountCents = prepared.AmountCents
+		current.Shares = prepared.Shares
 		updated, err := st.UpdateMealItem(c.Request.Context(), id, current)
 		if err != nil {
 			writeStoreError(c, err, "updating meal item", logger)
@@ -324,6 +321,35 @@ func validateMealInput(label, mealTime string) (string, string, error) {
 		}
 	}
 	return label, mealTime, nil
+}
+
+func prepareMealItem(ctx context.Context, st *store.Store, req mealItemRequest) (domain.MealItem, error) {
+	title, note, err := validateItemInput(req.Title, req.Note)
+	if err != nil {
+		return domain.MealItem{}, err
+	}
+	if err := validateMemberRef(ctx, st, req.MemberID); err != nil {
+		return domain.MealItem{}, err
+	}
+	shares, err := domain.ResolveMealItemShares(req.AmountCents, req.Split, req.MemberID)
+	if err != nil {
+		return domain.MealItem{}, invalidInput("invalid_price", "%s", err.Error())
+	}
+	for _, share := range shares {
+		if _, err := st.GetMember(ctx, share.MemberID); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return domain.MealItem{}, invalidInput("member_not_found", "Un participant sélectionné est introuvable.")
+			}
+			return domain.MealItem{}, err
+		}
+	}
+	return domain.MealItem{
+		Title:       title,
+		MemberID:    req.MemberID,
+		Note:        note,
+		AmountCents: req.AmountCents,
+		Shares:      shares,
+	}, nil
 }
 
 func validateItemInput(title, note string) (string, string, error) {

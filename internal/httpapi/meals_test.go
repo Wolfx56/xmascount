@@ -101,6 +101,223 @@ func TestMealsFlow(t *testing.T) {
 	}
 }
 
+func TestMealPurchaseRecapFlow(t *testing.T) {
+	r, _ := newTestRouter(t)
+	bobID := createBob(t, r)
+
+	rec := performJSON(t, r, http.MethodPost, "/api/v1/meal-days", map[string]any{
+		"label": "Mardi 24 décembre", "date": "2026-12-24",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create day: %d %s", rec.Code, rec.Body.String())
+	}
+	dayID := decodeCreatedID(t, rec.Body.Bytes())
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/meal-days/"+itoa(dayID)+"/meals", map[string]any{
+		"label": "Dîner", "time": "20:00",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create meal: %d %s", rec.Code, rec.Body.String())
+	}
+	mealID := decodeCreatedID(t, rec.Body.Bytes())
+
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/meals/"+itoa(mealID)+"/items", map[string]any{
+		"title": "Dinde", "memberId": 1, "note": "Prévoir 5 kg", "amountCents": 1501,
+		"split": map[string]any{"mode": "equal", "memberIds": []int64{1, bobID}},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create priced item: %d %s", rec.Code, rec.Body.String())
+	}
+	var item struct {
+		ID          int64 `json:"id"`
+		Done        bool  `json:"done"`
+		AmountCents int64 `json:"amountCents"`
+		Shares      []struct {
+			MemberID   int64 `json:"memberId"`
+			ShareCents int64 `json:"shareCents"`
+		} `json:"shares"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &item); err != nil {
+		t.Fatal(err)
+	}
+	if item.AmountCents != 1501 || len(item.Shares) != 2 ||
+		item.Shares[0].MemberID != 1 || item.Shares[0].ShareCents != 751 ||
+		item.Shares[1].MemberID != bobID || item.Shares[1].ShareCents != 750 {
+		t.Fatalf("created item = %+v", item)
+	}
+
+	// Toggling done sends the current price and shares and must preserve them.
+	rec = performJSON(t, r, http.MethodPatch, "/api/v1/meal-items/"+itoa(item.ID), map[string]any{
+		"title": "Dinde", "memberId": 1, "note": "Prévoir 6 kg", "done": true, "amountCents": 1501,
+		"split": map[string]any{"mode": "custom", "shares": []map[string]any{
+			{"memberId": 1, "shareCents": 751},
+			{"memberId": bobID, "shareCents": 750},
+		}},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("toggle priced item: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &item); err != nil {
+		t.Fatal(err)
+	}
+	if !item.Done || item.AmountCents != 1501 || len(item.Shares) != 2 {
+		t.Fatalf("toggled item = %+v", item)
+	}
+
+	rec = performJSON(t, r, http.MethodGet, "/api/v1/recap", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("recap: %d %s", rec.Code, rec.Body.String())
+	}
+	var recap struct {
+		Balances []struct {
+			Member struct {
+				ID int64 `json:"id"`
+			} `json:"member"`
+			PaidCents    int64 `json:"paidCents"`
+			OwedCents    int64 `json:"owedCents"`
+			BalanceCents int64 `json:"balanceCents"`
+		} `json:"balances"`
+		Meals []struct {
+			ID          int64  `json:"id"`
+			DayLabel    string `json:"dayLabel"`
+			MealLabel   string `json:"mealLabel"`
+			Title       string `json:"title"`
+			MemberID    int64  `json:"memberId"`
+			AmountCents int64  `json:"amountCents"`
+			Shares      []struct {
+				MemberID   int64 `json:"memberId"`
+				ShareCents int64 `json:"shareCents"`
+			} `json:"shares"`
+		} `json:"meals"`
+		Totals struct {
+			ExpensesCents int64 `json:"expensesCents"`
+			MealsCents    int64 `json:"mealsCents"`
+			MealCount     int   `json:"mealCount"`
+		} `json:"totals"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &recap); err != nil {
+		t.Fatal(err)
+	}
+	balances := make(map[int64]int64, len(recap.Balances))
+	paid := make(map[int64]int64, len(recap.Balances))
+	for _, balance := range recap.Balances {
+		balances[balance.Member.ID] = balance.BalanceCents
+		paid[balance.Member.ID] = balance.PaidCents
+	}
+	if paid[1] != 1501 || balances[1] != 750 || balances[bobID] != -750 {
+		t.Fatalf("balances = %+v (paid=%v)", recap.Balances, paid)
+	}
+	if len(recap.Meals) != 1 || recap.Meals[0].ID != item.ID ||
+		recap.Meals[0].DayLabel != "Mardi 24 décembre" || recap.Meals[0].MealLabel != "Dîner" ||
+		recap.Meals[0].Title != "Dinde" || recap.Meals[0].MemberID != 1 ||
+		recap.Meals[0].AmountCents != 1501 || len(recap.Meals[0].Shares) != 2 {
+		t.Fatalf("recap meals = %+v", recap.Meals)
+	}
+	if recap.Totals.ExpensesCents != 1501 || recap.Totals.MealsCents != 1501 || recap.Totals.MealCount != 1 {
+		t.Fatalf("totals = %+v", recap.Totals)
+	}
+
+	// Meal purchases count in the balances used to validate reimbursements.
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/reimbursements", map[string]any{
+		"fromMemberId": bobID, "toMemberId": 1, "amountCents": 500,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("reimbursement after meal purchase: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = performJSON(t, r, http.MethodPatch, "/api/v1/meal-items/"+itoa(item.ID), map[string]any{
+		"title": "Dinde", "memberId": 1, "note": "Prévoir 6 kg", "done": true, "amountCents": 0,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("clear price: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &item); err != nil {
+		t.Fatal(err)
+	}
+	if item.AmountCents != 0 || len(item.Shares) != 0 {
+		t.Fatalf("cleared item = %+v", item)
+	}
+
+	rec = performJSON(t, r, http.MethodGet, "/api/v1/recap", nil)
+	if err := json.Unmarshal(rec.Body.Bytes(), &recap); err != nil {
+		t.Fatal(err)
+	}
+	if len(recap.Meals) != 0 || recap.Totals.MealsCents != 0 || recap.Totals.MealCount != 0 ||
+		recap.Totals.ExpensesCents != 0 {
+		t.Fatalf("recap after clearing price = %+v totals=%+v", recap.Meals, recap.Totals)
+	}
+}
+
+func TestMealPurchaseValidation(t *testing.T) {
+	r, _ := newTestRouter(t)
+	bobID := createBob(t, r)
+	rec := performJSON(t, r, http.MethodPost, "/api/v1/meal-days", map[string]any{"label": "Jour"})
+	dayID := decodeCreatedID(t, rec.Body.Bytes())
+	rec = performJSON(t, r, http.MethodPost, "/api/v1/meal-days/"+itoa(dayID)+"/meals", map[string]any{"label": "Dîner"})
+	mealID := decodeCreatedID(t, rec.Body.Bytes())
+	itemsPath := "/api/v1/meals/" + itoa(mealID) + "/items"
+
+	cases := []struct {
+		name string
+		body map[string]any
+	}{
+		{
+			name: "price without assigned member",
+			body: map[string]any{"title": "Dinde", "amountCents": 1000,
+				"split": map[string]any{"mode": "equal", "memberIds": []int64{1}}},
+		},
+		{
+			name: "negative price",
+			body: map[string]any{"title": "Dinde", "memberId": 1, "amountCents": -1},
+		},
+		{
+			name: "custom split mismatch",
+			body: map[string]any{"title": "Dinde", "memberId": 1, "amountCents": 1000,
+				"split": map[string]any{"mode": "custom", "shares": []map[string]any{
+					{"memberId": 1, "shareCents": 900},
+				}}},
+		},
+		{
+			name: "unknown participant",
+			body: map[string]any{"title": "Dinde", "memberId": 1, "amountCents": 1000,
+				"split": map[string]any{"mode": "equal", "memberIds": []int64{9999}}},
+		},
+		{
+			name: "unknown assigned member",
+			body: map[string]any{"title": "Dinde", "memberId": 9999, "amountCents": 1000,
+				"split": map[string]any{"mode": "equal", "memberIds": []int64{1}}},
+		},
+	}
+	for _, tc := range cases {
+		rec := performJSON(t, r, http.MethodPost, itemsPath, tc.body)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status = %d %s, want 400", tc.name, rec.Code, rec.Body.String())
+		}
+	}
+
+	rec = performJSON(t, r, http.MethodPost, itemsPath, map[string]any{"title": "Eau"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("free dish without member: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = performJSON(t, r, http.MethodPost, itemsPath, map[string]any{
+		"title": "Bûche", "memberId": 1, "amountCents": 1200,
+		"split": map[string]any{"mode": "equal", "memberIds": []int64{1, bobID}},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("valid priced dish: %d %s", rec.Code, rec.Body.String())
+	}
+	itemID := decodeCreatedID(t, rec.Body.Bytes())
+	rec = performJSON(t, r, http.MethodPatch, "/api/v1/meal-items/"+itoa(itemID), map[string]any{
+		"title": "Bûche", "memberId": 1, "amountCents": 1200, "done": true,
+		"split": map[string]any{"mode": "custom", "shares": []map[string]any{
+			{"memberId": 1, "shareCents": 1000},
+		}},
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid updated split status = %d %s, want 400", rec.Code, rec.Body.String())
+	}
+}
+
 func TestMealValidation(t *testing.T) {
 	r, _ := newTestRouter(t)
 
