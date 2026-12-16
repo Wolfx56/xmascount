@@ -45,14 +45,14 @@ onMounted(async () => {
 
 const navItems = computed(() => {
   const items = [
-    { to: '/cadeaux', label: 'Cadeaux', icon: GiftIcon },
-    { to: '/idees', label: 'Idées', icon: LightbulbIcon },
-    { to: '/frais', label: 'Frais annexes', icon: ReceiptTextIcon },
-    { to: '/recap', label: 'Récap', icon: ScaleIcon },
-    { to: '/repas', label: 'Repas', icon: UtensilsCrossedIcon },
+    { to: '/cadeaux', label: 'Cadeaux', shortLabel: 'Cadeaux', icon: GiftIcon },
+    { to: '/idees', label: 'Idées', shortLabel: 'Idées', icon: LightbulbIcon },
+    { to: '/frais', label: 'Frais annexes', shortLabel: 'Frais', icon: ReceiptTextIcon },
+    { to: '/recap', label: 'Récap', shortLabel: 'Récap', icon: ScaleIcon },
+    { to: '/repas', label: 'Repas', shortLabel: 'Repas', icon: UtensilsCrossedIcon },
   ]
   if (session.isAdmin) {
-    items.push({ to: '/famille', label: 'Famille', icon: UsersIcon })
+    items.push({ to: '/famille', label: 'Famille', shortLabel: 'Famille', icon: UsersIcon })
   }
   return items
 })
@@ -67,25 +67,25 @@ async function signOut() {
 
 <template>
   <div class="flex min-h-screen flex-col">
-    <header class="frosted-header sticky top-0 z-40 border-b border-border/70">
-      <div class="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <RouterLink to="/cadeaux" class="group flex items-center gap-3">
-          <span class="relative grid size-11 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm ring-1 ring-gold/40 transition-transform group-hover:-rotate-3">
-            <TreePineIcon class="size-6" />
+    <header class="frosted-header sticky top-0 z-40 border-b border-border/70 pt-[env(safe-area-inset-top)]">
+      <div class="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
+        <RouterLink to="/cadeaux" class="group flex min-w-0 items-center gap-2.5 sm:gap-3">
+          <span class="relative grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm ring-1 ring-gold/40 transition-transform group-hover:-rotate-3 sm:size-11 sm:rounded-2xl">
+            <TreePineIcon class="size-5 sm:size-6" />
             <span class="absolute -right-1 -top-1 size-2.5 rounded-full bg-gold ring-2 ring-background" />
           </span>
-          <span class="leading-tight">
-            <span class="block font-heading text-2xl font-semibold tracking-tight">Xmascount</span>
+          <span class="min-w-0 leading-tight">
+            <span class="block truncate font-heading text-xl font-semibold tracking-tight sm:text-2xl">Xmascount</span>
             <span class="hidden text-xs text-muted-foreground sm:block">Cadeaux &amp; repas de Noël</span>
           </span>
         </RouterLink>
 
-        <nav class="hidden items-center gap-1 md:flex">
+        <nav class="hidden items-center gap-1 md:flex" aria-label="Navigation principale">
           <RouterLink
             v-for="item in navItems"
             :key="item.to"
             :to="item.to"
-            class="inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-medium transition-colors"
+            class="inline-flex min-h-11 items-center gap-2 rounded-full px-3.5 py-2 text-sm font-medium transition-colors"
             :class="isActive(item.to)
               ? 'bg-primary text-primary-foreground shadow-sm'
               : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
@@ -95,7 +95,7 @@ async function signOut() {
           </RouterLink>
         </nav>
 
-        <div class="flex items-center gap-1.5">
+        <div class="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <Button variant="ghost" size="icon" :aria-label="isDark ? 'Passer en thème clair' : 'Passer en thème sombre'" @click="toggle">
             <SunIcon v-if="isDark" class="size-4" />
             <MoonIcon v-else class="size-4" />
@@ -138,33 +138,18 @@ async function signOut() {
           </DropdownMenu>
         </div>
       </div>
-
-      <nav class="flex gap-1 overflow-x-auto px-3 pb-2.5 md:hidden">
-        <RouterLink
-          v-for="item in navItems"
-          :key="item.to"
-          :to="item.to"
-          class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors"
-          :class="isActive(item.to)
-            ? 'bg-primary text-primary-foreground'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
-        >
-          <component :is="item.icon" class="size-3.5" />
-          {{ item.label }}
-        </RouterLink>
-      </nav>
     </header>
 
     <div v-if="session.error" class="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-center text-sm text-destructive">
       {{ session.error }}
     </div>
 
-    <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:py-10">
+    <main class="mx-auto w-full max-w-6xl flex-1 px-3 py-5 pb-24 sm:px-6 sm:py-8 md:pb-10 lg:py-10">
       <RouterView />
     </main>
 
-    <footer class="border-t border-border/60 py-5">
-      <div class="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-4 text-xs text-muted-foreground sm:flex-row sm:px-6">
+    <footer class="border-t border-border/60 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-5">
+      <div class="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-4 text-center text-xs text-muted-foreground sm:flex-row sm:px-6 sm:text-left">
         <span>Xmascount — le tricount des fêtes de fin d'année.</span>
         <span class="inline-flex flex-wrap items-center justify-center gap-1.5 text-center">
           <span class="size-1.5 rounded-full bg-gold" />
@@ -176,5 +161,27 @@ async function signOut() {
         </span>
       </div>
     </footer>
+
+    <nav
+      class="fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(0_0_0/0.06)] backdrop-blur md:hidden"
+      aria-label="Navigation principale"
+    >
+      <div class="mx-auto flex max-w-lg items-stretch justify-around px-1 pt-1">
+        <RouterLink
+          v-for="item in navItems"
+          :key="item.to"
+          :to="item.to"
+          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-center text-[10px] font-medium leading-tight transition-colors"
+          :class="isActive(item.to)
+            ? 'bg-primary text-primary-foreground'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+          :aria-label="item.label"
+          :aria-current="isActive(item.to) ? 'page' : undefined"
+        >
+          <component :is="item.icon" class="size-5 shrink-0" />
+          <span class="max-w-full truncate">{{ item.shortLabel }}</span>
+        </RouterLink>
+      </div>
+    </nav>
   </div>
 </template>

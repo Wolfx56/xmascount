@@ -224,32 +224,32 @@ function notifyError(err: unknown) {
     </template>
   </PageHeader>
 
-  <div class="mb-5 grid gap-3 sm:grid-cols-3">
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+  <div class="mb-4 grid grid-cols-2 gap-2 sm:mb-5 sm:gap-3 sm:grid-cols-3">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-primary/10 text-primary">
         <LightbulbIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Idées</p>
-        <p class="font-heading text-2xl font-semibold">{{ ideas.length }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Idées</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ ideas.length }}</p>
       </div>
     </div>
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-gold/20 text-accent-foreground">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-gold/20 text-accent-foreground">
         <UsersIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Avec destinataire</p>
-        <p class="font-heading text-2xl font-semibold">{{ withRecipientCount }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Avec destinataire</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ withRecipientCount }}</p>
       </div>
     </div>
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
         <SparklesIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Sans destinataire</p>
-        <p class="font-heading text-2xl font-semibold">{{ withoutRecipientCount }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Sans destinataire</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ withoutRecipientCount }}</p>
       </div>
     </div>
   </div>
@@ -279,7 +279,7 @@ function notifyError(err: unknown) {
       <LightbulbIcon class="size-7" />
     </div>
     <div>
-      <h2 class="font-heading text-2xl font-semibold">Aucune idée pour le moment</h2>
+      <h2 class="font-heading text-xl font-semibold sm:text-2xl">Aucune idée pour le moment</h2>
       <p class="mt-1 max-w-md text-sm text-muted-foreground">
         Notez les idées au fil de l’année : un lien, une taille, une référence. Elles seront
         prêtes au moment de choisir les cadeaux.
@@ -292,16 +292,16 @@ function notifyError(err: unknown) {
   </div>
 
   <div v-else class="grid gap-3">
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
       <Input
         v-model="search"
         type="search"
         :placeholder="searchPlaceholder"
-        class="sm:max-w-md"
+        class="w-full sm:max-w-md"
         aria-label="Rechercher une idée cadeau"
       />
       <Select v-model="searchScope">
-        <SelectTrigger class="w-[170px]" aria-label="Périmètre de recherche">
+        <SelectTrigger class="w-full sm:w-[170px]" aria-label="Périmètre de recherche">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -330,14 +330,14 @@ function notifyError(err: unknown) {
       <article
         v-for="idea in filteredIdeas"
       :key="idea.id"
-      class="christmas-card flex flex-col gap-3 p-4 transition-shadow hover:shadow-md"
+      class="christmas-card flex min-w-0 flex-col gap-3 p-3 transition-shadow hover:shadow-md sm:p-4"
     >
       <div class="flex items-start gap-3">
         <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
           <LightbulbIcon class="size-5" />
         </span>
         <div class="min-w-0 flex-1">
-          <h3 class="font-medium leading-tight">{{ idea.title }}</h3>
+          <h3 class="break-words font-medium leading-tight">{{ idea.title }}</h3>
           <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <Badge variant="outline" class="h-5 gap-1">
               <UsersIcon class="size-3" />

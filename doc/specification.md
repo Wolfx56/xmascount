@@ -668,8 +668,11 @@ Codes used: `invalid_json`, `invalid_name`, `invalid_email`,
   remembered in `localStorage`.
 - Accessibility: keyboard navigation, form labels, visible gold focus, respect
   for `prefers-reduced-motion`.
-- Responsive: horizontally scrollable navigation on mobile, scrollable tables,
-  full-width dialogs on small screens.
+- Responsive / mobile-first: fixed bottom navigation with safe areas on
+  mobile, compact 2-column stat cards, stacked cards instead of data tables
+  below `md`, overflow menus for secondary row actions, bottom-sheet dialogs
+  scrollable in `dvh`, 44 px touch targets on coarse pointers and 16 px inputs
+  to avoid iOS zoom. No horizontal page overflow at 375 px.
 
 ## 12. Architecture and file tree
 

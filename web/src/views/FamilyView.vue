@@ -215,32 +215,32 @@ function notifyError(err: unknown) {
     </template>
   </PageHeader>
 
-  <div class="mb-5 grid gap-3 sm:grid-cols-3">
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+  <div class="mb-4 grid grid-cols-2 gap-2 sm:mb-5 sm:gap-3 sm:grid-cols-3">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-primary/10 text-primary">
         <UsersIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Membres actifs</p>
-        <p class="font-heading text-2xl font-semibold">{{ activeCount }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Membres actifs</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ activeCount }}</p>
       </div>
     </div>
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-gold/20 text-accent-foreground">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-gold/20 text-accent-foreground">
         <ShieldCheckIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Administrateurs</p>
-        <p class="font-heading text-2xl font-semibold">{{ adminCount }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Administrateurs</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ adminCount }}</p>
       </div>
     </div>
-    <div class="christmas-card flex items-center gap-3 p-4">
-      <span class="grid size-10 place-items-center rounded-xl bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
+    <div class="christmas-card flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10 bg-pine/10 text-pine dark:bg-secondary/20 dark:text-secondary">
         <LinkIcon class="size-5" />
       </span>
       <div>
-        <p class="text-xs uppercase tracking-wide text-muted-foreground">Comptes Keycloak liés</p>
-        <p class="font-heading text-2xl font-semibold">{{ linkedCount }}</p>
+        <p class="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">Comptes Keycloak liés</p>
+        <p class="font-heading text-xl font-semibold sm:text-2xl">{{ linkedCount }}</p>
       </div>
     </div>
   </div>
@@ -273,7 +273,7 @@ function notifyError(err: unknown) {
         v-model="memberSearch"
         type="search"
         placeholder="Rechercher un membre…"
-        class="sm:max-w-xs"
+        class="w-full sm:max-w-xs"
         aria-label="Rechercher un membre"
       />
       <p v-if="memberSearch" class="text-sm text-muted-foreground">
@@ -281,7 +281,71 @@ function notifyError(err: unknown) {
       </p>
     </div>
 
-    <div class="christmas-card overflow-x-auto">
+    <div v-if="visibleMembers.length === 0" class="christmas-card px-4 py-10 text-center text-sm text-muted-foreground md:hidden">
+      <template v-if="memberSearch">
+        Aucun membre ne correspond à « {{ memberSearch }} ».
+      </template>
+      <template v-else>
+        Aucun membre pour le moment. Ajoutez la première personne de la famille.
+      </template>
+    </div>
+    <div v-else class="grid gap-2 md:hidden">
+      <article
+        v-for="member in visibleMembers"
+        :key="member.id"
+        class="christmas-card p-3"
+        :class="!member.active ? 'opacity-60' : ''"
+      >
+        <div class="flex items-start gap-3">
+          <Avatar class="size-10 shrink-0">
+            <AvatarFallback
+              :style="{ backgroundColor: member.color, color: textColorFor(member.color) }"
+              class="font-semibold"
+            >
+              {{ initials(member.name) }}
+            </AvatarFallback>
+          </Avatar>
+          <div class="min-w-0 flex-1">
+            <p class="break-words font-medium">{{ member.name }}</p>
+            <p class="break-all text-xs text-muted-foreground">{{ member.email || 'Sans email' }}</p>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              <Badge :variant="member.role === 'admin' ? 'default' : 'secondary'">
+                <ShieldCheckIcon v-if="member.role === 'admin'" class="size-3" />
+                {{ member.role === 'admin' ? 'Admin' : 'Membre' }}
+              </Badge>
+              <Badge variant="outline" class="gap-1">
+                <LinkIcon class="size-3" />
+                {{ member.keycloakLinked ? 'Lié' : 'Invité' }}
+              </Badge>
+              <Badge :variant="member.active ? 'secondary' : 'outline'">
+                {{ member.active ? 'Actif' : 'Archivé' }}
+              </Badge>
+            </div>
+          </div>
+        </div>
+        <div class="mt-3 flex gap-2">
+          <Button variant="outline" size="sm" class="flex-1" @click="openEdit(member)">
+            <PencilIcon class="size-4" />
+            Modifier
+          </Button>
+          <Button
+            v-if="member.active"
+            variant="outline"
+            size="sm"
+            class="flex-1 text-destructive hover:text-destructive"
+            @click="askArchive(member)"
+          >
+            <ArchiveIcon class="size-4" />
+            Archiver
+          </Button>
+          <Button v-else variant="outline" size="sm" class="flex-1" @click="reactivate(member)">
+            Réactiver
+          </Button>
+        </div>
+      </article>
+    </div>
+
+    <div class="christmas-card hidden overflow-x-auto md:block">
       <Table>
       <TableHeader>
         <TableRow>

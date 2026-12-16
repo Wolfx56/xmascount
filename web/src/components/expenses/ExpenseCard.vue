@@ -98,7 +98,7 @@ const categoryLabel: Record<string, string> = {
 </script>
 
 <template>
-  <article class="christmas-card flex flex-col gap-3 p-4 transition-shadow hover:shadow-md">
+  <article class="christmas-card flex min-w-0 flex-col gap-3 p-3 transition-shadow hover:shadow-md sm:p-4">
     <div class="flex items-start gap-3">
       <span
         class="grid size-10 shrink-0 place-items-center rounded-xl"
@@ -109,8 +109,8 @@ const categoryLabel: Record<string, string> = {
       </span>
       <div class="min-w-0 flex-1">
         <div class="flex items-start justify-between gap-2">
-          <h3 class="truncate font-medium leading-tight">{{ expense.title }}</h3>
-          <p class="shrink-0 font-heading text-xl font-semibold tabular-nums">{{ formatEuros(expense.amountCents) }}</p>
+          <h3 class="line-clamp-2 break-words font-medium leading-tight">{{ expense.title }}</h3>
+          <p class="shrink-0 font-heading text-lg font-semibold tabular-nums sm:text-xl">{{ formatEuros(expense.amountCents) }}</p>
         </div>
         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span>{{ formatShortDate(expense.spentOn) }}</span>
@@ -132,9 +132,9 @@ const categoryLabel: Record<string, string> = {
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
       <span v-if="kind === 'gift'" class="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
         <span class="text-xs uppercase tracking-wide">Pour</span>
-        <span class="truncate font-medium text-foreground">{{ recipient || 'Non précisé' }}</span>
+        <span class="break-words font-medium text-foreground">{{ recipient || 'Non précisé' }}</span>
       </span>
-      <span class="inline-flex items-center gap-1.5 text-muted-foreground">
+      <span class="inline-flex min-w-0 items-start gap-1.5 text-muted-foreground">
         <span class="text-xs uppercase tracking-wide">Payé par</span>
         <template v-if="payers.length > 0">
           <div class="flex -space-x-1.5">
@@ -152,7 +152,7 @@ const categoryLabel: Record<string, string> = {
               </AvatarFallback>
             </Avatar>
           </div>
-          <span class="truncate font-medium text-foreground">
+          <span class="break-words font-medium text-foreground">
             {{ payers.map((entry) => `${entry.member?.name ?? 'Membre inconnu'} (${formatEuros(entry.paidCents)})`).join(' + ') }}
           </span>
         </template>
@@ -188,7 +188,7 @@ const categoryLabel: Record<string, string> = {
         </span>
       </div>
 
-      <div class="flex shrink-0 gap-0.5">
+      <div class="flex items-center gap-0.5 sm:gap-1">
         <Button
           v-if="expense.url"
           variant="ghost"

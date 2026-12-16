@@ -70,7 +70,7 @@ function toggle(memberId: number) {
       <label
         v-for="member in filteredMembers"
         :key="member.id"
-        class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/60"
+        class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-2.5 transition-colors hover:bg-muted/60 sm:min-h-0 sm:py-1.5"
       >
         <Checkbox
           :model-value="modelValue.includes(member.id)"

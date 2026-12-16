@@ -310,7 +310,7 @@ async function submit() {
 
 <template>
   <Dialog v-model:open="isOpen">
-    <DialogContent class="max-h-[92vh] overflow-y-auto sm:max-w-lg">
+    <DialogContent class=" sm:max-w-lg">
       <DialogHeader>
         <DialogTitle class="flex items-center gap-2">
           <component :is="dialogIcon" class="size-5 text-primary" />

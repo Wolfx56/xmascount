@@ -497,7 +497,7 @@ async function submit() {
 
 <template>
   <Dialog v-model:open="isOpen">
-    <DialogContent class="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+    <DialogContent class=" sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle class="flex items-center gap-2">
           <component :is="isGift ? GiftIcon : ReceiptTextIcon" class="size-5 text-primary" />
@@ -684,7 +684,7 @@ async function submit() {
                 <label
                   v-for="member in filteredHiddenMembers"
                   :key="member.id"
-                  class="flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors"
+                  class="flex min-h-11 items-center gap-2 rounded-lg px-2 py-2.5 transition-colors sm:min-h-0 sm:py-1.5"
                   :class="canHideMember(member.id) ? 'cursor-pointer hover:bg-muted/60' : 'cursor-not-allowed opacity-55'"
                 >
                   <Checkbox
@@ -756,7 +756,7 @@ async function submit() {
             <label
               v-for="member in filteredSelectableMembers"
               :key="member.id"
-              class="flex cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 transition-colors hover:bg-background"
+              class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2 py-2.5 transition-colors hover:bg-background sm:min-h-0 sm:py-1.5"
             >
               <Checkbox
                 :model-value="form.participantIds.includes(member.id)"

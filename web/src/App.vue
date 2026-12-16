@@ -5,5 +5,5 @@ import AppShell from '@/components/layout/AppShell.vue'
 
 <template>
   <AppShell />
-  <Toaster position="top-right" rich-colors close-button />
+  <Toaster position="top-right" :offset="80" :mobile-offset="{ top: 76, right: 12 }" rich-colors close-button />
 </template>
