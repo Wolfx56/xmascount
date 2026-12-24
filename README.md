@@ -47,8 +47,8 @@ interface.
 
 ## Quick start
 
-Prerequisites: Go 1.26+, Node 24 (or 22.12+), pnpm 10+, Docker (optional, for
-Keycloak).
+Prerequisites: Go 1.26+, Node 26 LTS (minimum 22.12), pnpm 10+, Docker
+(optional, for Keycloak).
 
 ```bash
 make env          # creates .env from .env.example
