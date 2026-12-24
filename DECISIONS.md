@@ -412,3 +412,23 @@ responsive-only and documented here.
 
 **Consequence**: `AGENTS.md` now requires designing and validating at 375 px
 first, with a mobile checklist in the definition of done.
+
+## D28 — Install pnpm with npm in the Docker image (no Corepack on Node 26)
+
+**Context**: the web build image moved to `node:26-alpine`. Corepack is no
+longer bundled with Node since Node 25, so `RUN corepack enable` in the
+`Dockerfile` fails even though the CI stayed green on Node 24 and does not
+build the image.
+
+**Decision**: install the pinned package manager directly with
+`RUN npm install -g pnpm@10.33.0` in the `Dockerfile`. The version matches
+`packageManager` in `web/package.json` and the CI setup. The CI and release
+workflows also use Node 26 so the front end is tested on the same Node major
+as the container image.
+
+**Why not keep Corepack**: Corepack is deprecated and absent from Node 26
+images; installing it back would add another global tool for no benefit when
+the project already pins pnpm explicitly.
+
+**Consequence**: rebuilding the Docker image requires the npm registry for the
+pnpm package, like it already does for the web dependencies.
